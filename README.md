@@ -1,89 +1,53 @@
-# KRS Assessment Platform — Monorepo
+# KRS Assessment Platform
 
-> Timed, proctored examination platform for ~100 students (batches of 20, 2-hour slots).
-> Dart/Flutter coding questions delivered via a **web-based React** exam runner.
+A highly resilient, proctored code-assessment platform designed for the KIIT Recruitment System. It supports multiple question types (MCQ, output prediction, full coding), automatic execution of Dart code via Judge0, real-time proctoring with webcams and screen capturing, and high-concurrency robust load balancing.
 
----
+## Core Features
 
-## Service Map
-
-| Service | Port | Description |
-|---|---|---|
-| [`frontend/`](./frontend/README.md) | `5173` | React (Vite + TypeScript) — candidate exam UI, proctoring client, teacher review dashboard |
-| [`backend/`](./backend/README.md) | `4000` | Node/Express — attempts, answers, questions, auth, admin routes. The assessment platform data owner. |
-| Judge0 | `2358` | Sandboxed code execution (Judge0 Extra edition). |
-| [`grading-service/`](./grading-service/README.md) | `6000` | Evaluation orchestrator — consumes evaluation contracts from questions, produces automatic scores for teacher review. Owned independently. |
-| [`proctoring/`](./proctoring/README.md) | `7000` | Real-time WebSocket telemetry, risk scoring, webcam/screen evidence, R2 media storage. |
-| [`admin/`](./admin/README.md) | CLI | Spreadsheet → PostgreSQL import (students, slots, question sets). |
-| [`docs/`](./docs/decisions.md) | — | Architecture decisions, open questions, runbooks. |
+- **Resilient Exam State**: Exactly like Google Forms. If a student loses their internet connection, closes the tab, or reloads their browser, their exact state (answers, code, and active question index) is immediately restored from local `sessionStorage` and background autosaves, ensuring absolutely zero data loss.
+- **Judge0 Code Execution**: Fully sandboxed code compilation and execution for Dart/Flutter questions using the Judge0 engine, backed by BullMQ + Redis for stable load-balancing during traffic spikes.
+- **Strict Proctoring Engine**: 
+  - Validates WebRTC, Camera, and Fullscreen permissions before an exam begins.
+  - Generates critical timeline alerts for cheating events (copying, pasting, tab hiding, exiting fullscreen).
+  - Intermittently uploads webcam and screen captures to Cloudflare R2 / AWS S3 via pre-signed URLs.
+- **Security & Integrity**: Desktop-only enforcement using user-agent and viewport blocking. Hardened with global security headers and Cloudflare edge-level rate-limiting.
+- **Teacher Dashboard**: Monitor active sessions, completion rates, and proctoring alerts in real time. Features a Global Reset button to destructively wipe all databases and storage buckets for clean slates between different batches of tests.
 
 ---
 
-## Architecture
+## High-Level Architecture
 
-The platform is organized around a **clear service ownership boundary**:
+The system is composed of several independent microservices deployed via Docker Compose to ensure resilience:
 
 ```
-                    ┌──────────────────────────────────────────────────┐
-                    │              Assessment Platform                 │
-                    │                                                  │
-                    │  Questions → Sets → Attempts → Answers           │
-                    │                    │                             │
-                    │                    ▼                             │
-                    │              Teacher Review                      │
-                    └────────────────────┬─────────────────────────────┘
-                                         │
-                              ┌──────────┴──────────┐
-                              ▼                     ▼
-                       Grading Service        Proctoring Service
-                              │                     │
-                              ▼                     ├── WebSocket Telemetry
-                       Judge0                       ├── Risk Scoring
-                                                    └── R2 Media Evidence
+                      +------------------+
+                      |  React Frontend  |
+                      |   (Vite + TS)    |
+                      +---------+--------+
+                                |
+          +---------------------+---------------------+
+          |                                           |
++---------v---------+                       +---------v---------+
+|   Assessment API  |                       | Proctoring Engine |
+|  (Express, Node)  |                       |  (Express, Node)  |
++---------+---------+                       +---------+---------+
+          |                                           |
++---------v---------+                       +---------v---------+
+|  PostgreSQL 16 DB |                       |  Redis + BullMQ   |
++---------+---------+                       +---------+---------+
+          |                                           |
++---------v---------+                       +---------v---------+
+|  Grading Service  |                       |      Judge0       |
++-------------------+                       +-------------------+
 ```
 
 ### Data Ownership
 | Service | Owns |
 |---|---|
-| **Assessment backend** | `questions`, `question_sets`, `attempts`, `answers`, `automatic_results`, `teacher_adjustments` |
-| **Grading service** | Evaluation jobs, grading rules, automatic scores |
+| **Assessment API** | `questions`, `question_sets`, `attempts`, `answers`, `students` |
+| **Grading Service** | Evaluation jobs, grading rules, automatic scores |
 | **Judge0** | Code execution, sandboxing, test results, resource limits |
-| **Proctoring service** | `proctoring_sessions`, `proctoring_events`, incidents, risk scores, media metadata, R2 evidence, integrity reviews |
-
-### Key Architectural Invariants
-
-- **Media failure ≠ exam failure.** Camera/screen snapshot outages do not interrupt active exams or telemetry.
-- **Execution engine outage ≠ telemetry outage.** All services are independently deployable.
-- **Assessment platform owns the evaluation contract, not the evaluator.** The backend stores `evaluation_config_id` and `marks` — it does not implement grading or compile code.
-- **Question sets are immutable once an attempt begins.** Every attempt records its exact `question_set_id`; the evaluation configuration used is reproducible for audit.
-
-### Full Candidate Flow
-
-```
-Browser (Candidate)
-  │
-  ├── SystemCheck (WebRTC / WS / Camera / Fullscreen)
-  │
-  ▼
-frontend :5173
-  │
-  ├── /api/*  ──────────────────────────► backend :4000
-  │                                              │
-  │                                              ├── postgres :5432
-  │                                              ├── judge0 :2358
-  │                                              └── grading-service :6000
-  │
-  └── WebSocket + Media ─────────────► proctoring :7000
-                                                  │
-                                                  ├── Redis / BullMQ
-                                                  ├── postgres :5432
-                                                  └── AWS S3 / Cloudflare R2
-
-Teacher browser
-  └── /teacher (frontend)
-        ├── backend :4000  (candidates, attempts, answers, grades)
-        └── proctoring :7000  (sessions, timeline, media evidence)
-```
+| **Proctoring Service** | `proctoring_sessions`, `proctoring_events`, incidents, media metadata |
 
 ---
 
@@ -91,7 +55,7 @@ Teacher browser
 
 ### Prerequisites
 - Docker & Docker Compose v2
-- Node.js ≥ 20
+- Node.js >= 20
 
 ### 1. Configure environment
 ```bash
@@ -101,15 +65,15 @@ cp .env.example .env
 
 ### 2. Start all containerised services
 ```bash
-docker compose up -d
+docker compose up -d --build
 # Starts: postgres, redis, backend, judge0 (server + worker), grading-service, proctoring
 ```
 
-### 3. Run the frontend (separate terminal — not containerised for dev)
+### 3. Run the frontend
 ```bash
 cd frontend
 npm install
-npm run dev          # → http://localhost:5173
+npm run dev          # ➔ http://localhost:5173
 ```
 
 ### 4. Bootstrap the backend schema (first time only)
@@ -118,103 +82,30 @@ cd backend
 npm run db:migrate
 ```
 
-### 5. Import students (per exam sitting)
-```bash
-cd admin
-npm install
-node src/index.js --file path/to/students.xlsx
-```
-
 ---
 
-## Question Upload
+## Assessment State Management
 
-Teachers upload question sets as JSON files via the `/teacher` dashboard or the admin CLI.
+The platform utilizes a hybrid local/server state management architecture to guarantee persistence:
 
-Each question record contains only the **definition and evaluation contract** — not grading logic:
-
-```json
-{
-  "type": "mcq",
-  "prompt": "Which of the following declares a nullable String in Dart?",
-  "options": ["String name;", "String? name;", "nullable String name;", "String name = null;"],
-  "correct_answer": "String? name;",
-  "marks": 2,
-  "order_index": 0
-}
-```
-
-```json
-{
-  "type": "coding",
-  "prompt": "Write a Dart function int sumList(List<int> nums) ...",
-  "starter_code": "int sumList(List<int> nums) {\n  // TODO\n}",
-  "marks": 10,
-  "evaluation": {
-    "language": "dart",
-    "evaluation_type": "compiler_tests",
-    "evaluation_config_id": "eval_dart_sum_v1"
-  },
-  "order_index": 1
-}
-```
-
-The assessment backend validates structure and evaluation references. The grading service resolves `evaluation_config_id` at grading time to execute via Judge0.
-
----
-
-## Grading Architecture
-
-```
-MCQ / Output Prediction
-        ↓
-  Grading Service
-        ↓
-  Deterministic / normalised comparison
-        ↓
-  automatic_score → PostgreSQL
-
-Coding / Debug
-        ↓
-  Grading Service
-        ↓
-  Judge0
-        ↓
-  test results → marks
-        ↓
-  automatic_score → PostgreSQL (pending teacher review)
-
-Teacher Review
-        ↓
-  automatic_score (read-only)
-  teacher_adjustment (±)
-  final_score = automatic_score + teacher_adjustment
-  comment, reviewed_at → PostgreSQL
-```
-
----
+1. **Autosave Cycle**: `ExamPage.tsx` automatically pushes the user's `answers` dictionary to the backend (`POST /attempts/:id/answers`) every 30 seconds if dirty.
+2. **Local Session Cache**: Every keystroke updates `sessionStorage`. If the user hits reload or loses power *before* the 30-second server push, `sessionStorage` instantly recovers the active question index and all unpushed text.
+3. **Resumption**: Upon a fresh login, `AuthContext` restores the JWT from `sessionStorage` (preventing 401s), while the backend re-attaches the user to their active database attempt.
 
 ## Proctoring Evidence Flow
 
 ```
 Candidate Browser
-        │
-        ├── WebSocket telemetry ──► proctoring :7000 ──► Redis/BullMQ ──► PostgreSQL
-        │        (TAB_HIDDEN, COPY, PASTE, FULLSCREEN_EXITED, ...)
-        │
-        └── Media snapshots (every 60s webcam / 120s screen)
-                 │
-                 ├── POST /api/v1/media/upload-url  ──► proctoring generates presigned URL
-                 ├── PUT <presigned-url> (binary JPEG direct to S3/R2)
-                 └── POST /api/v1/media/:id/complete ──► proctoring verifies & stores metadata
+        |
+        ├─▶ WebSocket telemetry ──▶ proctoring :7000 ──▶ Redis/BullMQ ──▶ PostgreSQL
+        |   (TAB_HIDDEN, COPY, PASTE, FULLSCREEN_EXITED)
+        |
+        └─▶ Media snapshots (every 60s webcam / 120s screen)
+             |
+             ├─▶ POST /api/v1/media/upload-url  ──▶ proctoring generates presigned URL
+             ├─▶ PUT <presigned-url> (binary JPEG direct to S3/R2)
+             └─▶ POST /api/v1/media/:id/complete ──▶ proctoring verifies & stores metadata
 ```
-
-**Cost estimation (100 candidates, 90-min exam):**
-- Webcam: 90 snapshots × 25 KB ≈ 2.25 MB per candidate
-- Screen:  45 snapshots × 120 KB ≈ 5.4 MB per candidate
-- Total: ~765 MB for all 100 candidates (< $0.02 on S3/R2)
-
----
 
 ## Stack
 
@@ -222,25 +113,12 @@ Candidate Browser
 |---|---|
 | Frontend | React 18, Vite, TypeScript, `@monaco-editor/react` |
 | Backend API | Node.js 20, Express 5, PostgreSQL 16, `pg` |
-| Job queue | Redis 7, BullMQ |
-| Code sandbox | Judge0 Extra (Docker) |
-| Grading | Grading service (AI provider TBD — see `docs/decisions.md`) |
-| Proctoring WebSocket | `ws` library, JWT handshake, rate-limited gateway |
-| Evidence storage | AWS S3 `ap-south-1` (Cloudflare R2 adapter also available) |
-| Dev orchestration | Docker Compose |
+| Job Queue | Redis 7, BullMQ |
+| Code Sandbox | Judge0 Extra (Docker) |
+| Proctoring Telemetry | `ws` library, JWT handshake |
+| Evidence Storage | AWS S3 `ap-south-1` / Cloudflare R2 |
+| Orchestration | Docker Compose |
 
 ---
 
-## Open Decisions
-
-Full list in [`docs/decisions.md`](./docs/decisions.md).
-
-| # | Topic | Status |
-|---|---|---|
-| 1 | Teacher auth mechanism (magic link vs Google OAuth) | 🔴 Open |
-| 2 | Teacher review/grading UI scope | 🟡 In progress |
-| 3 | Widget-test screenshot comparison | 🔵 Out of scope (post Aug 30) |
-| 4 | Proctoring storage provider | ✅ Resolved — AWS S3 `ap-south-1` |
-| 5 | Judge0 worker concurrency tuning | 🟡 Needs rehearsal |
-| 6 | Frontend stack (Flutter → React) | ✅ Resolved |
-| 7 | Screen-sharing policy | 🟡 Pending teacher policy decision |
+*Developed for the KIIT Recruitment System.*
