@@ -24,31 +24,23 @@ router.post('/execute', async (req, res, next) => {
     const langId = getJudge0LanguageId(language)
     const results = []
 
-    // Execute test cases sequentially (for synchronous implementation)
-    for (const tc of testCases) {
-      try {
-        const input = tc.stdin ?? tc.input ?? ''
-        const expected = tc.expected_stdout ?? tc.expectedOutput ?? ''
-        
-        const result = await executeCode(code, langId, input, expected)
-        results.push({
-          stdin: input,
-          expected_stdout: expected,
-          stdout: result.stdout,
-          stderr: result.stderr,
-          compile_output: result.compile_output,
-          status: result.status,
-          time: result.time,
-          memory: result.memory
-        })
-      } catch (err) {
-        console.error('[grading-service/execute] Error executing test case:', err)
-        results.push({
-          stdin: tc.stdin ?? tc.input,
-          error: 'Execution failed',
-          details: err.message
-        })
-      }
+    // Execute code exactly once without expected output or predefined test cases
+    try {
+      const result = await executeCode(code, langId, '', '')
+      results.push({
+        stdout: result.stdout,
+        stderr: result.stderr,
+        compile_output: result.compile_output,
+        status: result.status,
+        time: result.time,
+        memory: result.memory
+      })
+    } catch (err) {
+      console.error('[grading-service/execute] Error executing code:', err)
+      results.push({
+        error: 'Execution failed',
+        details: err.message
+      })
     }
 
     res.json({ results })

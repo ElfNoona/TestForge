@@ -9,7 +9,7 @@ export const BASE_URL = import.meta.env.VITE_API_URL || '/api'
 // ── Question type (shared with QuestionRenderer) ─────────────────────────────
 export interface Question {
   id: string
-  type: 'mcq' | 'output-prediction' | 'debug' | 'coding'
+  type: 'mcq' | 'output-prediction' | 'debug' | 'coding' | 'subjective'
   prompt: string
   starterCode?: string
   options?: string[]  // MCQ choices
@@ -20,6 +20,7 @@ export interface AttemptState {
   remainingSeconds: number
   submitted: boolean
   questions: Question[]
+  savedAnswers?: Record<string, string>
   currentQuestionIndex?: number
 }
 
@@ -52,6 +53,10 @@ async function request<T>(
   }
 
   if (!res.ok) {
+    if (res.headers.get('content-type')?.includes('application/json')) {
+      const json = await res.json().catch(() => ({ error: res.statusText }))
+      throw new Error(json.error || res.statusText)
+    }
     const body = await res.text().catch(() => res.statusText)
     throw new Error(`${res.status} ${res.statusText}: ${body}`)
   }

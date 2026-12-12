@@ -71,7 +71,7 @@ export class ProctoringManager {
     )
   }
 
-  public async start() {
+  public async start(): Promise<boolean> {
     console.log('[ProctoringManager] Starting proctoring subsystem...')
     
     // 1. Start Websocket Connection
@@ -100,6 +100,8 @@ export class ProctoringManager {
 
     // 4. Bind browser telemetry
     this.bindBrowserTelemetry()
+
+    return cameraSuccess
   }
 
   public stop() {

@@ -1,3 +1,4 @@
+
 interface Props {
   /** Total number of questions */
   total: number

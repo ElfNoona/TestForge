@@ -44,7 +44,23 @@ function requireTeacherAuth(req, res, next) {
   }
 }
 
+/**
+ * requireInternalAuth — validates internal service key.
+ */
+function requireInternalAuth(req, res, next) {
+  const authHeader = req.headers['authorization']
+  if (!authHeader?.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Missing or invalid Authorization header' })
+  }
+  const token = authHeader.slice(7)
+  if (token !== env.INTERNAL_SERVICE_KEY) {
+    return res.status(403).json({ error: 'Internal privileges required' })
+  }
+  next()
+}
+
 module.exports = {
   requireStudentAuth,
-  requireTeacherAuth
+  requireTeacherAuth,
+  requireInternalAuth
 }

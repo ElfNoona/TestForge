@@ -14,12 +14,14 @@ class LocalStorageAdapter extends StorageAdapter {
 
   async getUploadUrl(key, mimeType, expiresIn) {
     // Return a local URL routing to our own service to receive the PUT file
-    return `http://localhost:${env.PORT}/api/v1/media/local-upload?key=${encodeURIComponent(key)}`
+    const baseUrl = process.env.PROCTORING_PUBLIC_URL || `http://localhost:${env.PORT}`
+    return `${baseUrl}/api/v1/media/local-upload?key=${encodeURIComponent(key)}`
   }
 
   async getDownloadUrl(key, expiresIn) {
     // Return a local URL routing to our own service to download the GET file
-    return `http://localhost:${env.PORT}/api/v1/media/local-download?key=${encodeURIComponent(key)}`
+    const baseUrl = process.env.PROCTORING_PUBLIC_URL || `http://localhost:${env.PORT}`
+    return `${baseUrl}/api/v1/media/local-download?key=${encodeURIComponent(key)}`
   }
 
   async deleteObject(key) {

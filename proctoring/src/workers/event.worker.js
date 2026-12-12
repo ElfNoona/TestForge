@@ -23,6 +23,7 @@ async function atomicUpdateCounters(sessionId, eventType) {
     SET
       tab_switch_count = CASE WHEN $1 = 'TAB_HIDDEN' THEN tab_switch_count + 1 ELSE tab_switch_count END,
       fullscreen_exit_count = CASE WHEN $1 = 'FULLSCREEN_EXITED' THEN fullscreen_exit_count + 1 ELSE fullscreen_exit_count END,
+      window_blur_count = CASE WHEN $1 = 'WINDOW_BLUR' THEN window_blur_count + 1 ELSE window_blur_count END,
       copy_count = CASE WHEN $1 = 'COPY' THEN copy_count + 1 ELSE copy_count END,
       paste_count = CASE WHEN $1 = 'PASTE' THEN paste_count + 1 ELSE paste_count END,
       camera_interruptions = CASE WHEN $1 = 'CAMERA_STOPPED' THEN camera_interruptions + 1 ELSE camera_interruptions END,

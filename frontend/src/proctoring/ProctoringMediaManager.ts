@@ -10,7 +10,7 @@ export class ProctoringMediaManager {
   private snapshotIntervalId: ReturnType<typeof setInterval> | null = null
   private lastCaptureTime: number = 0
   private captureCooldownMs: number = 5000 // 5 seconds cooldown
-  private snapshotIntervalMs: number = 60000 // 60 seconds interval
+  private snapshotIntervalMs: number = parseInt(import.meta.env.VITE_MEDIA_SNAPSHOT_INTERVAL_SECONDS || '30', 10) * 1000
 
   private onUploadStatusChange: ((status: 'idle' | 'uploading' | 'completed' | 'error') => void) | null = null
   private onCameraStatusChange: ((active: boolean) => void) | null = null

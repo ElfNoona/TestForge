@@ -8,16 +8,7 @@
  * POST /attempts/:id/answers    — upsert one or more answers (autosave)
  * POST /attempts/:id/submit     — mark attempt as submitted (enforces time cutoff)
  *
-'use strict'
 
-/**
- * routes/attempts.js — four core exam-attempt endpoints.
- *
- * POST /attempts/start          — validate access code, create attempt, return JWT
- * GET  /attempts/:id/state      — server-authoritative remaining time + question list
- * POST /attempts/:id/answers    — upsert one or more answers (autosave)
- * POST /attempts/:id/submit     — mark attempt as submitted (enforces time cutoff)
- *
  * Timer is ALWAYS computed server-side from start_time + duration_seconds.
  * The server refuses to accept /answers or /submit after time has expired.
  */
@@ -37,11 +28,24 @@ router.post('/start', async (req, res, next) => {
     if (!code) return res.status(400).json({ error: 'code is required' })
 
     // 1. Look up student by access_code in DB
-    const studentRes = await db.query('SELECT * FROM students WHERE access_code = $1', [code])
+    const studentRes = await db.query(
+      `SELECT s.*, q.status AS qs_status 
+       FROM students s 
+       LEFT JOIN question_sets q ON q.id = s.question_set_id 
+       WHERE s.access_code = $1`, [code]
+    )
     if (studentRes.rows.length === 0) {
       return res.status(403).json({ error: 'Invalid code or exam not available' })
     }
     const student = studentRes.rows[0]
+
+    if (student.qs_status === 'ended' || student.qs_status === 'archived') {
+      return res.status(403).json({ error: 'This exam has ended.' })
+    }
+
+    if (student.qs_status !== 'published') {
+      return res.status(403).json({ error: 'The test will start soon, please try again later' })
+    }
 
     // 2. Prevent duplicate attempts if one is already active
     const attemptRes = await db.query(
@@ -50,8 +54,12 @@ router.post('/start', async (req, res, next) => {
     )
 
     let attempt
-    if (attemptRes.rows.length > 0 && !attemptRes.rows[0].submitted_at) {
-      attempt = attemptRes.rows[0]
+    if (attemptRes.rows.length > 0) {
+      if (attemptRes.rows[0].submitted_at) {
+        return res.status(403).json({ error: 'You can only attempt this exam once.' })
+      } else {
+        attempt = attemptRes.rows[0]
+      }
     } else {
       const insertAttemptText = `
         INSERT INTO attempts (student_id, start_time, duration_seconds)
@@ -302,6 +310,12 @@ router.post('/:id/run-code', requireStudentAuth, async (req, res, next) => {
     const attemptRes = await db.query('SELECT * FROM attempts WHERE id = $1', [id])
     if (attemptRes.rows.length === 0) return res.status(404).json({ error: 'Attempt not found' })
     
+    // Verify question allows code execution
+    const questionRes = await db.query('SELECT type FROM questions WHERE id = $1', [questionId])
+    if (questionRes.rows.length === 0 || !['coding', 'debug'].includes(questionRes.rows[0].type)) {
+      return res.status(403).json({ error: 'Code execution is only allowed for coding or debug questions' })
+    }
+    
     const attempt = attemptRes.rows[0]
     const authStudentId = req.student.studentId || req.student.student_id
     if (attempt.student_id !== authStudentId) return res.status(403).json({ error: 'Forbidden' })
@@ -313,20 +327,12 @@ router.post('/:id/run-code', requireStudentAuth, async (req, res, next) => {
       return res.status(403).json({ error: 'Exam time has expired. Attempt has been auto-submitted.' })
     }
 
-    // Fetch visible test cases for the question (all test cases are now visible)
-    const testCasesRes = await db.query(
-      'SELECT stdin, expected_stdout FROM test_cases WHERE question_id = $1',
-      [questionId]
-    )
-    const testCases = testCasesRes.rows
-
     // Forward to BullMQ code-execution queue
     const job = await executionQueue.add('execute', {
       attemptId: id,
       questionId,
       code,
-      language,
-      testCases
+      language
     })
 
     res.json({ jobId: job.id })

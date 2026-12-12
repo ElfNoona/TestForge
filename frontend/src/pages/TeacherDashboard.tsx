@@ -20,7 +20,8 @@ interface QuestionSet {
   id: string
   name: string
   version: number
-  status: 'draft' | 'published' | 'archived'
+  status: 'draft' | 'published' | 'ended' | 'archived'
+  export_status?: string
   question_count: number
   created_at: string
   published_at: string | null
@@ -100,6 +101,20 @@ export default function TeacherDashboard() {
   const [uploadingSpreadsheet, setUploadingSpreadsheet] = useState(false)
   const [uploadStats, setUploadStats] = useState<{ total: number; inserted: number; failed: number } | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  
+  // Wipe Assessment Modal State
+  const [wipeModalSetId, setWipeModalSetId] = useState<string | null>(null)
+  const [wipeConfirmText, setWipeConfirmText] = useState('')
+  const [wipeConfirmCheckbox, setWipeConfirmCheckbox] = useState(false)
+  const [isWiping, setIsWiping] = useState(false)
+
+  // Archive Modal State
+  const [archiveModalSet, setArchiveModalSet] = useState<{ id: string, name: string } | null>(null)
+
+  // Global Reset State
+  const [globalResetModalOpen, setGlobalResetModalOpen] = useState(false)
+  const [globalResetConfirmText, setGlobalResetConfirmText] = useState('')
+  const [isGlobalResetting, setIsGlobalResetting] = useState(false)
 
   const isMockMode = teacherToken === 'mock-teacher-token'
 
@@ -188,8 +203,119 @@ export default function TeacherDashboard() {
     }
   }
 
+  async function handleEndExam(setId: string) {
+    if (!teacherToken) return
+    if (!window.confirm('Are you sure you want to end this exam? New students will not be able to join.')) return;
+    setPublishingId(setId)
+    try {
+      const res = await fetch(`${BASE_URL}/admin/question-sets/${setId}/end`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${teacherToken}` }
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `Failed (${res.status})`)
+      }
+      await fetchQuestionSets()
+    } catch (err: any) {
+      setError(err.message)
+    } finally {
+      setPublishingId(null)
+    }
+  }
+
+  async function handleWipeAssessment(setId: string) {
+    setWipeModalSetId(setId);
+    setWipeConfirmText('');
+    setWipeConfirmCheckbox(false);
+  }
+
+  async function executeWipeAssessment() {
+    if (!teacherToken || !wipeModalSetId) return;
+    setIsWiping(true);
+    try {
+      const res = await fetch(`${BASE_URL}/admin/question-sets/${wipeModalSetId}/reset`, {
+        method: 'POST',
+        headers: { 
+          'Authorization': `Bearer ${teacherToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ confirmation: 'RESET' })
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `Failed (${res.status})`)
+      }
+      setWipeModalSetId(null);
+      alert('Assessment successfully wiped from the system.');
+      await fetchQuestionSets();
+    } catch (err: any) {
+      alert(`Failed to wipe assessment: ${err.message}`)
+    } finally {
+      setIsWiping(false);
+    }
+  }
+
+  async function handleDeleteSet(setId: string) {
+    if (!teacherToken) return
+    if (!window.confirm("Are you sure you want to delete this question set? This action cannot be undone.")) return;
+    
+    try {
+      const res = await fetch(`${BASE_URL}/admin/question-sets/${setId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${teacherToken}` }
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `Failed (${res.status})`)
+      }
+      setQuestionSets(sets => sets.filter(s => s.id !== setId))
+    } catch (err: any) {
+      alert(`Failed to delete set: ${err.message}`)
+    }
+  }
+
+  async function handleGlobalReset() {
+    if (globalResetConfirmText !== 'RESET') return;
+    if (!teacherToken) return;
+
+    setIsGlobalResetting(true);
+    try {
+      const res = await fetch(`${BASE_URL}/admin/database/reset`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${teacherToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ confirmation: 'RESET_ALL' })
+      });
+      
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Global reset failed');
+      
+      setGlobalResetModalOpen(false);
+      setGlobalResetConfirmText('');
+      
+      fetchCandidates();
+      fetchQuestionSets();
+    } catch (err: any) {
+      alert(`Reset Failed: ${err.message}`);
+    } finally {
+      setIsGlobalResetting(false);
+    }
+  }
+
   useEffect(() => {
-    if (activeTab === 'candidates') fetchCandidates()
+    // Always fetch both initially so global reset condition works
+    fetchCandidates()
+    fetchQuestionSets()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (activeTab === 'candidates') {
+      fetchCandidates()
+      fetchQuestionSets()
+    }
     if (activeTab === 'question-sets') fetchQuestionSets()
   }, [activeTab]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -256,6 +382,11 @@ export default function TeacherDashboard() {
   const submittedCount = candidates.filter((c) => c.attemptStatus === 'submitted').length
   const criticalCount = candidates.filter((c) => c.riskLevel === 'CRITICAL' || c.riskLevel === 'HIGH').length
   const completionRate = candidates.length > 0 ? Math.round((submittedCount / candidates.length) * 100) : 0
+
+  // Global Reset Conditions
+  const isDatabaseEmpty = candidates.length === 0 && questionSets.length === 0;
+  const areAllQuestionSetsCompleted = questionSets.length > 0 ? questionSets.every(qs => qs.status === 'ended' || qs.status === 'archived') : true;
+  const canResetDatabase = !isDatabaseEmpty && areAllQuestionSetsCompleted;
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--color-bg)', fontFamily: 'var(--font-sans)', display: 'flex', flexDirection: 'column' }}>
@@ -374,26 +505,6 @@ export default function TeacherDashboard() {
             <div style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius)', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.3rem', boxShadow: '0 2px 10px rgba(0,0,0,0.1)' }}>
               <span style={{ fontSize: '0.72rem', color: 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Completion Rate</span>
               <span style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--color-text-strong)' }}>{completionRate}% <span style={{ fontSize: '0.85rem', color: 'var(--color-muted)', fontWeight: 400 }}>({submittedCount} submitted)</span></span>
-            </div>
-
-            <div style={{
-              background: 'var(--color-surface)',
-              border: criticalCount > 0 ? '1px solid rgba(209,69,56,0.3)' : '1px solid var(--color-border)',
-              borderRadius: 'var(--radius)',
-              padding: '1.25rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.3rem',
-              boxShadow: criticalCount > 0 ? '0 0 15px rgba(209,69,56,0.05)' : '0 2px 10px rgba(0,0,0,0.1)',
-              transition: 'all 0.3s ease'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: '0.72rem', color: criticalCount > 0 ? 'var(--color-danger)' : 'var(--color-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Proctoring Alerts</span>
-                {criticalCount > 0 && (
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--color-danger)', display: 'inline-block', boxShadow: '0 0 8px var(--color-danger)' }} />
-                )}
-              </div>
-              <span style={{ fontSize: '1.75rem', fontWeight: 700, color: criticalCount > 0 ? 'var(--color-danger)' : 'var(--color-text-strong)' }}>{criticalCount}</span>
             </div>
           </div>
 
@@ -559,20 +670,32 @@ export default function TeacherDashboard() {
 
                             {/* Action Review Button */}
                             <td style={{ padding: '0.9rem 1rem', textAlign: 'right' }}>
-                              {c.proctoringSessionId ? (
-                                <button
-                                  className="btn-ghost"
-                                  style={{ fontSize: '0.7rem', padding: '0.3rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                                  onClick={() => navigate(`/teacher/session/${c.proctoringSessionId}`)}
-                                >
-                                  Review session
-                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
-                                  </svg>
-                                </button>
-                              ) : (
-                                <span style={{ fontSize: '0.75rem', color: 'var(--color-disabled)' }}>—</span>
-                              )}
+                              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', alignItems: 'center' }}>
+                                {c.attemptStatus === 'submitted' && c.attemptId && (
+                                  <button
+                                    className="btn-ghost"
+                                    onClick={() => window.open(`${BASE_URL}/admin/attempts/${c.attemptId}/pdf?token=${teacherToken}`, '_blank')}
+                                    style={{ fontSize: '0.7rem', padding: '0.3rem 0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                    title="Download Submission PDF"
+                                  >
+                                    📄 PDF
+                                  </button>
+                                )}
+                                {c.proctoringSessionId ? (
+                                  <button
+                                    className="btn-ghost"
+                                    style={{ fontSize: '0.7rem', padding: '0.3rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                    onClick={() => navigate(`/teacher/session/${c.proctoringSessionId}`)}
+                                  >
+                                    Review session
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                      <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
+                                    </svg>
+                                  </button>
+                                ) : (
+                                  <span style={{ fontSize: '0.75rem', color: 'var(--color-disabled)' }}>—</span>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         )
@@ -586,7 +709,7 @@ export default function TeacherDashboard() {
               <div style={{ marginTop: '2rem', padding: '1.5rem', backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}>
                 <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem', fontWeight: 600 }}>Import Students</h3>
                 <p style={{ fontSize: '0.82rem', color: 'var(--color-muted)', marginBottom: '1rem' }}>
-                  Upload a .csv or .xlsx spreadsheet containing columns: <code>name</code>, <code>access_code</code>, <code>slot_id</code>, <code>question_set_id</code>.
+                  Upload a .csv or .xlsx spreadsheet containing columns: <code>name</code>, <code>roll_number</code>, <code>access_code</code>, <code>slot_id</code>, <code>question_set_id</code>.
                 </p>
                 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
@@ -613,6 +736,37 @@ export default function TeacherDashboard() {
                     <strong>Upload Complete:</strong> Read {uploadStats.total} rows. Inserted/Updated: {uploadStats.inserted}. Failed: {uploadStats.failed}.
                   </div>
                 )}
+              </div>
+
+              {/* Global Reset Block */}
+              <div style={{ marginTop: '2rem', padding: '2rem', backgroundColor: 'rgba(209,69,56,0.05)', borderRadius: 'var(--radius)', border: '1px solid rgba(209,69,56,0.2)', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+                <h3 style={{ fontSize: '1.15rem', color: 'var(--color-danger)', marginBottom: '0.5rem', fontWeight: 700 }}>Destructive System Reset</h3>
+                <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', marginBottom: '1.5rem', maxWidth: '600px' }}>
+                  Completely wipes the entire database, including all candidates, attempts, grades, proctoring media, and question sets. The software will be returned to a clean slate. 
+                  <br /><br />
+                  <strong>Condition:</strong> This action is only available when all exams have been ended or archived.
+                </p>
+                
+                <button 
+                  className={!canResetDatabase ? "btn-secondary disabled" : ""}
+                  style={{
+                    backgroundColor: canResetDatabase ? 'var(--color-danger)' : 'var(--color-surface)',
+                    color: canResetDatabase ? '#fff' : 'var(--color-disabled)',
+                    border: canResetDatabase ? 'none' : '1px solid var(--color-border)',
+                    padding: '0.85rem 2rem',
+                    fontSize: '1rem',
+                    fontWeight: 700,
+                    borderRadius: 'var(--radius-sm)',
+                    cursor: canResetDatabase ? 'pointer' : 'not-allowed',
+                    opacity: canResetDatabase ? 1 : 0.6,
+                    transition: 'all 0.2s ease',
+                    boxShadow: canResetDatabase ? '0 4px 15px rgba(209,69,56,0.3)' : 'none'
+                  }}
+                  disabled={!canResetDatabase}
+                  onClick={() => setGlobalResetModalOpen(true)}
+                >
+                  RESET DATABASE
+                </button>
               </div>
             </div>
           )}
@@ -698,27 +852,76 @@ export default function TeacherDashboard() {
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '0.85rem' }}>
-                        <code style={{ fontSize: '0.68rem', color: 'var(--color-faint)', fontFamily: 'var(--font-mono)' }}>
-                          ID: {qs.id.slice(0, 8)}…
+                        <code 
+                          style={{ fontSize: '0.68rem', color: 'var(--color-faint)', fontFamily: 'var(--font-mono)', cursor: 'pointer' }}
+                          onClick={() => {
+                            navigator.clipboard.writeText(qs.id).then(() => alert('Copied full ID to clipboard!'));
+                          }}
+                          title="Click to copy full ID"
+                        >
+                          ID: {qs.id.slice(0, 8)}… 📋
                         </code>
                         
                         {qs.status === 'draft' ? (
+                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <button
+                              className="btn-ghost"
+                              onClick={() => handleDeleteSet(qs.id)}
+                              style={{ fontSize: '0.72rem', padding: '0.35rem 0.6rem', color: 'var(--color-danger)' }}
+                              title="Delete Draft Set"
+                            >
+                              🗑
+                            </button>
+                            <button
+                              className="btn-primary"
+                              onClick={() => handlePublish(qs.id)}
+                              disabled={publishingId === qs.id}
+                              style={{ fontSize: '0.72rem', padding: '0.35rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                            >
+                              {publishingId === qs.id && <span className="spinner" style={{ width: 10, height: 10, color: 'var(--color-bg-deep)' }} />}
+                              Publish Set
+                            </button>
+                          </div>
+                        ) : qs.status === 'published' ? (
                           <button
-                            className="btn-primary"
-                            onClick={() => handlePublish(qs.id)}
+                            className="btn-ghost"
+                            onClick={() => handleEndExam(qs.id)}
                             disabled={publishingId === qs.id}
-                            style={{ fontSize: '0.72rem', padding: '0.35rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                            style={{ fontSize: '0.72rem', padding: '0.35rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem', color: 'var(--color-danger)', border: '1px solid rgba(209,69,56,0.3)' }}
                           >
-                            {publishingId === qs.id && <span className="spinner" style={{ width: 10, height: 10, color: 'var(--color-bg-deep)' }} />}
-                            Publish Set
+                            {publishingId === qs.id ? <span className="spinner" style={{ width: 10, height: 10 }} /> : 
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                            </svg>}
+                            End Exam
                           </button>
                         ) : (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: '0.2rem', fontWeight: 500 }}>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                              <polyline points="20 6 9 17 4 12" />
-                            </svg>
-                            Active sitting
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span style={{ fontSize: '0.72rem', color: 'var(--color-faint)', display: 'flex', alignItems: 'center', gap: '0.2rem', fontWeight: 500 }}>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                              </svg>
+                              Ended
+                            </span>
+                            <button
+                              className="btn-ghost"
+                              onClick={() => setArchiveModalSet({ id: qs.id, name: qs.name })}
+                              style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', border: '1px solid var(--color-border)' }}
+                              title="Download complete ZIP archive containing JSON, submissions, and proctoring evidence"
+                            >
+                              📦 Archive
+                            </button>
+                            {qs.export_status === 'COMPLETE' && (
+                              <button
+                                className="btn-primary"
+                                onClick={() => handleWipeAssessment(qs.id)}
+                                style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', background: 'var(--color-danger)', border: 'none', color: '#fff' }}
+                                title="Safely destroy all assessment data now that export is complete"
+                              >
+                                🗑 Wipe
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -750,6 +953,158 @@ export default function TeacherDashboard() {
           )}
         </main>
       </div>
+      {/* Archive Modal */}
+      {archiveModalSet && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+        }}>
+          <div style={{ background: 'var(--color-bg)', padding: '2rem', borderRadius: 'var(--radius)', width: '90%', maxWidth: '500px', maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
+            <h3 style={{ marginTop: 0, color: 'var(--color-text)' }}>Archive: {archiveModalSet.name}</h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+              Download individual student submission reports (PDF + Proctoring Media).
+            </p>
+            
+            <div style={{ marginTop: '1rem', flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {candidates.filter(c => c.question_set_id === archiveModalSet.id).length === 0 ? (
+                <div style={{ textAlign: 'center', color: 'var(--color-faint)', padding: '2rem' }}>
+                  No students attempted this assessment.
+                </div>
+              ) : (
+                candidates.filter(c => c.question_set_id === archiveModalSet.id).map(student => (
+                  <div key={student.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-surface)', padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}>
+                    <div>
+                      <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{student.name}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>{student.access_code}</div>
+                    </div>
+                    <button 
+                      className="btn-primary" 
+                      onClick={() => window.open(`${BASE_URL}/admin/question-sets/${archiveModalSet.id}/students/${student.id}/export?token=${teacherToken}`, '_blank')}
+                      style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}
+                    >
+                      Download
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+              <button className="btn-ghost" onClick={() => setArchiveModalSet(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Wipe Assessment Modal */}
+      {wipeModalSetId && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+        }}>
+          <div style={{ background: 'var(--color-bg)', padding: '2rem', borderRadius: 'var(--radius)', width: '90%', maxWidth: '400px' }}>
+            <h3 style={{ marginTop: 0, color: 'var(--color-danger)' }}>⚠ CRITICAL WARNING</h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+              Are you absolutely sure you want to wipe this assessment? This will <strong>permanently delete</strong> all student submissions, proctoring media, and the exam definition from the system. This cannot be undone.
+            </p>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-danger)', fontWeight: 600 }}>
+              Only proceed if you have verified the exported archive.
+            </p>
+            
+            <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <label style={{ fontSize: '0.8rem', display: 'flex', alignItems: 'flex-start', gap: '0.5rem', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={wipeConfirmCheckbox} 
+                  onChange={e => setWipeConfirmCheckbox(e.target.checked)} 
+                  style={{ marginTop: '0.15rem' }}
+                />
+                <span style={{ color: 'var(--color-text)' }}>I understand that this action is irreversible and all physical media and DB records will be destroyed.</span>
+              </label>
+
+              <label style={{ fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', color: 'var(--color-text)' }}>
+                Type <strong>RESET</strong> to confirm:
+                <input 
+                  type="text" 
+                  value={wipeConfirmText} 
+                  onChange={e => setWipeConfirmText(e.target.value)} 
+                  placeholder="RESET"
+                  style={{ padding: '0.5rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)', borderRadius: 'var(--radius-sm)' }}
+                />
+              </label>
+            </div>
+
+            <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+              <button 
+                className="btn-ghost" 
+                onClick={() => setWipeModalSetId(null)}
+                disabled={isWiping}
+              >
+                Cancel
+              </button>
+              <button 
+                className="btn-primary" 
+                onClick={executeWipeAssessment}
+                disabled={!wipeConfirmCheckbox || wipeConfirmText !== 'RESET' || isWiping}
+                style={{ background: 'var(--color-danger)', borderColor: 'var(--color-danger)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+              >
+                {isWiping ? <span className="spinner" style={{ width: 14, height: 14 }} /> : null}
+                Permanently Wipe
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Global Reset Modal */}
+      {globalResetModalOpen && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(5px)' }}>
+          <div style={{ background: 'var(--color-surface)', width: '100%', maxWidth: 450, borderRadius: 'var(--radius)', border: '1px solid rgba(209,69,56,0.3)', padding: '2rem', boxShadow: '0 10px 40px rgba(0,0,0,0.5)' }}>
+            <h3 style={{ margin: '0 0 1rem', fontSize: '1.25rem', color: 'var(--color-danger)' }}>DANGER: Wipe Entire Database?</h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)', marginBottom: '1.25rem', lineHeight: 1.5 }}>
+              This action will completely destroy all records across all assessments, including candidates, attempts, answers, proctoring media, and question sets. <strong>This cannot be undone.</strong>
+            </p>
+            <p style={{ fontSize: '0.82rem', color: 'var(--color-text-strong)', marginBottom: '0.5rem', fontWeight: 600 }}>
+              Type <strong>RESET</strong> below to confirm:
+            </p>
+            <input 
+              type="text" 
+              value={globalResetConfirmText} 
+              onChange={e => setGlobalResetConfirmText(e.target.value)} 
+              placeholder="RESET"
+              style={{ width: '100%', padding: '0.75rem', background: 'var(--color-bg)', border: '1px solid var(--color-border)', color: 'var(--color-text-strong)', borderRadius: 'var(--radius-sm)', marginBottom: '1.5rem', fontSize: '1rem', textAlign: 'center', fontWeight: 700 }}
+            />
+            
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+              <button 
+                className="btn-ghost" 
+                onClick={() => {
+                  setGlobalResetModalOpen(false)
+                  setGlobalResetConfirmText('')
+                }}
+                disabled={isGlobalResetting}
+              >
+                Cancel
+              </button>
+              <button 
+                style={{
+                  background: globalResetConfirmText === 'RESET' ? 'var(--color-danger)' : 'var(--color-surface)',
+                  color: globalResetConfirmText === 'RESET' ? '#fff' : 'var(--color-disabled)',
+                  border: globalResetConfirmText === 'RESET' ? 'none' : '1px solid var(--color-border)',
+                  padding: '0.6rem 1.25rem', borderRadius: 'var(--radius-sm)', fontSize: '0.85rem', fontWeight: 600,
+                  cursor: globalResetConfirmText === 'RESET' ? 'pointer' : 'not-allowed',
+                  display: 'flex', alignItems: 'center', gap: '0.5rem'
+                }}
+                disabled={globalResetConfirmText !== 'RESET' || isGlobalResetting}
+                onClick={handleGlobalReset}
+              >
+                {isGlobalResetting && <span className="spinner" style={{ width: 14, height: 14, borderRightColor: '#fff' }} />}
+                {isGlobalResetting ? 'Wiping...' : 'Execute Wipe'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   )
 }
