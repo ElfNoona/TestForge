@@ -200,6 +200,43 @@ function devMockApiPlugin(): Plugin {
             return json({ error: 'Question set not found' }, 404)
           }
 
+          // POST /api/admin/question-sets/:id/end
+          const endMatch = url.match(/^\/admin\/question-sets\/([^/]+)\/end$/)
+          if (endMatch && method === 'POST') {
+            const id = endMatch[1]
+            const qset = mockQuestionSets.find(q => q.id === id)
+            if (qset) {
+              qset.status = 'ended' as any
+              return json({ questionSet: qset })
+            }
+            return json({ error: 'Question set not found' }, 404)
+          }
+
+          // DELETE /api/admin/question-sets/:id
+          const deleteMatch = url.match(/^\/admin\/question-sets\/([^/]+)$/)
+          if (deleteMatch && method === 'DELETE') {
+            const id = deleteMatch[1]
+            const index = mockQuestionSets.findIndex(q => q.id === id)
+            if (index !== -1) {
+              mockQuestionSets.splice(index, 1)
+              return json({ success: true })
+            }
+            return json({ error: 'Question set not found' }, 404)
+          }
+
+          // POST /api/admin/question-sets/:id/reset
+          const resetMatch = url.match(/^\/admin\/question-sets\/([^/]+)\/reset$/)
+          if (resetMatch && method === 'POST') {
+            const id = resetMatch[1]
+            const index = mockQuestionSets.findIndex(q => q.id === id)
+            if (index !== -1) {
+              // Note: the mock doesn't enforce export_status since it's just for UI demo
+              mockQuestionSets.splice(index, 1)
+              return json({ success: true, message: 'Wiped via mock api' })
+            }
+            return json({ error: 'Question set not found' }, 404)
+          }
+
           // POST /api/admin/question-sets/:id/questions
           const questionsMatch = url.match(/^\/admin\/question-sets\/([^/]+)\/questions$/)
           if (questionsMatch && method === 'POST') {

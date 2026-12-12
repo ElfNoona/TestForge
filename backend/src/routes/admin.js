@@ -354,15 +354,15 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
     res.on('finish', async () => {
       // Mark export as COMPLETE in DB ONLY after successful stream
       try {
-        await db.query(\`UPDATE question_sets SET export_status = 'COMPLETE' WHERE id = $1\`, [id]);
-        console.log(\`[export] Successfully finalized export archive for question set \${id}\`);
+        await db.query(`UPDATE question_sets SET export_status = 'COMPLETE' WHERE id = $1`, [id]);
+        console.log(`[export] Successfully finalized export archive for question set ${id}`);
       } catch (e) {
-        console.error(\`[export] Error updating export_status:\`, e);
+        console.error(`[export] Error updating export_status:`, e);
       }
     });
 
     archive.on('error', err => {
-      console.error(\`[export] Archive error:\`, err);
+      console.error(`[export] Archive error:`, err);
     });
 
     archive.pipe(res);
@@ -374,7 +374,7 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
     const studentIds = exportJson.students.map(s => s.student.id);
     let proctoringSessions = [];
     if (studentIds.length > 0) {
-      const pRes = await db.query(\`SELECT id, student_id FROM proctoring_sessions WHERE student_id = ANY($1)\`, [studentIds]);
+      const pRes = await db.query(`SELECT id, student_id FROM proctoring_sessions WHERE student_id = ANY($1)`, [studentIds]);
       proctoringSessions = pRes.rows;
     }
 
@@ -384,27 +384,27 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
     for (const session of proctoringSessions) {
       const studentInfo = exportJson.students.find(s => s.student.id === session.student_id);
       const studentLabel = studentInfo ? (studentInfo.student.roll_number || studentInfo.student.id.substring(0,8)) : session.student_id.substring(0,8);
-      const mediaPrefix = \`proctoring_evidence/\${studentLabel}\`;
+      const mediaPrefix = `proctoring_evidence/${studentLabel}`;
 
-      const mediaRes = await db.query(\`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'COMPLETED'\`, [session.id]);
+      const mediaRes = await db.query(`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'COMPLETED'`, [session.id]);
       
       for (const media of mediaRes.rows) {
         try {
-          const urlRes = await fetch(\`\${proctoringUrl}/api/v1/media/\${media.id}/url\`, {
+          const urlRes = await fetch(`${proctoringUrl}/api/v1/media/${media.id}/url`, {
             headers: { 'Authorization': 'Bearer mock-teacher-token' }
           });
           if (urlRes.ok) {
             const { downloadUrl } = await urlRes.json();
-            const fullUrl = downloadUrl.startsWith('http') ? downloadUrl : \`\${proctoringUrl}\${downloadUrl}\`;
+            const fullUrl = downloadUrl.startsWith('http') ? downloadUrl : `${proctoringUrl}${downloadUrl}`;
             
             const fileRes = await fetch(fullUrl);
             if (fileRes.ok) {
               const fileStream = require('stream').Readable.fromWeb(fileRes.body);
-              archive.append(fileStream, { name: \`\${mediaPrefix}/\${media.id}.jpg\` });
+              archive.append(fileStream, { name: `${mediaPrefix}/${media.id}.jpg` });
             }
           }
         } catch (e) {
-          console.error(\`[export] Error streaming media \${media.id}:\`, e.message);
+          console.error(`[export] Error streaming media ${media.id}:`, e.message);
         }
       }
     }
@@ -416,21 +416,21 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
       const doc = new PDFDocument({ margin: 50 });
       const studentLabel = studentData.student.roll_number || studentData.student.id.substring(0,8);
       
-      archive.append(doc, { name: \`submissions/\${studentLabel}_\${studentData.attempt.id.substring(0,8)}.pdf\` });
+      archive.append(doc, { name: `submissions/${studentLabel}_${studentData.attempt.id.substring(0,8)}.pdf` });
       
       doc.fontSize(20).text('Student Submission Report', { align: 'center' });
       doc.moveDown();
-      doc.fontSize(12).text(\`Name: \${studentData.student.name}\`);
-      doc.text(\`Roll Number: \${studentData.student.roll_number || 'N/A'}\`);
-      doc.text(\`Attempt ID: \${studentData.attempt.id}\`);
+      doc.fontSize(12).text(`Name: ${studentData.student.name}`);
+      doc.text(`Roll Number: ${studentData.student.roll_number || 'N/A'}`);
+      doc.text(`Attempt ID: ${studentData.attempt.id}`);
       doc.moveDown();
       
       let totalMarks = 0;
       let earnedMarks = 0;
 
       for (const ans of studentData.answers) {
-        doc.fontSize(14).font('Helvetica-Bold').text(\`Q: \${ans.prompt}\`);
-        doc.fontSize(10).font('Helvetica').text(\`Type: \${ans.question_type} | Max Marks: \${ans.marks}\`);
+        doc.fontSize(14).font('Helvetica-Bold').text(`Q: ${ans.prompt}`);
+        doc.fontSize(10).font('Helvetica').text(`Type: ${ans.question_type} | Max Marks: ${ans.marks}`);
         doc.moveDown(0.5);
         doc.fontSize(12).font('Helvetica-Bold').text('Student Answer:');
         doc.font('Helvetica').text(ans.answer_text || 'No answer provided');
@@ -440,10 +440,10 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
         totalMarks += Number(ans.marks);
         earnedMarks += score;
         
-        doc.font('Helvetica-Bold').text(\`Score: \${score} / \${ans.marks}\`);
+        doc.font('Helvetica-Bold').text(`Score: ${score} / ${ans.marks}`);
         doc.moveDown();
       }
-      doc.fontSize(16).font('Helvetica-Bold').text(\`Total Score: \${earnedMarks} / \${totalMarks}\`, { align: 'right' });
+      doc.fontSize(16).font('Helvetica-Bold').text(`Total Score: ${earnedMarks} / ${totalMarks}`, { align: 'right' });
       doc.end();
     }
 
@@ -894,7 +894,7 @@ router.get('/attempts/:id/pdf', requireTeacherAuth, async (req, res, next) => {
     
     // Set headers
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', \`attachment; filename=submission_\${attempt.roll_number || 'unknown'}_\${id.substring(0,8)}.pdf\`);
+    res.setHeader('Content-Disposition', `attachment; filename=submission_${attempt.roll_number || 'unknown'}_${id.substring(0,8)}.pdf`);
     
     doc.pipe(res);
 
@@ -902,12 +902,12 @@ router.get('/attempts/:id/pdf', requireTeacherAuth, async (req, res, next) => {
     doc.fontSize(20).text('Student Submission Report', { align: 'center' });
     doc.moveDown();
     
-    doc.fontSize(12).text(\`Name: \${attempt.name}\`);
-    doc.text(\`Roll Number: \${attempt.roll_number || 'N/A'}\`);
-    doc.text(\`Email: \${attempt.kiit_email || 'N/A'}\`);
-    doc.text(\`Attempt ID: \${attempt.id}\`);
-    doc.text(\`Started At: \${new Date(attempt.start_time).toLocaleString()}\`);
-    doc.text(\`Submitted At: \${attempt.submitted_at ? new Date(attempt.submitted_at).toLocaleString() : 'N/A'}\`);
+    doc.fontSize(12).text(`Name: ${attempt.name}`);
+    doc.text(`Roll Number: ${attempt.roll_number || 'N/A'}`);
+    doc.text(`Email: ${attempt.kiit_email || 'N/A'}`);
+    doc.text(`Attempt ID: ${attempt.id}`);
+    doc.text(`Started At: ${new Date(attempt.start_time).toLocaleString()}`);
+    doc.text(`Submitted At: ${attempt.submitted_at ? new Date(attempt.submitted_at).toLocaleString() : 'N/A'}`);
     
     doc.moveDown();
     doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
@@ -917,8 +917,8 @@ router.get('/attempts/:id/pdf', requireTeacherAuth, async (req, res, next) => {
     let earnedMarks = 0;
 
     for (const ans of answers) {
-      doc.fontSize(14).font('Helvetica-Bold').text(\`Q: \${ans.prompt}\`);
-      doc.fontSize(10).font('Helvetica').text(\`Type: \${ans.type} | Max Marks: \${ans.marks}\`);
+      doc.fontSize(14).font('Helvetica-Bold').text(`Q: ${ans.prompt}`);
+      doc.fontSize(10).font('Helvetica').text(`Type: ${ans.type} | Max Marks: ${ans.marks}`);
       doc.moveDown(0.5);
       
       doc.fontSize(12).font('Helvetica-Bold').text('Student Answer:');
@@ -935,9 +935,9 @@ router.get('/attempts/:id/pdf', requireTeacherAuth, async (req, res, next) => {
       totalMarks += Number(ans.marks);
       earnedMarks += score;
       
-      doc.font('Helvetica-Bold').text(\`Score: \${score} / \${ans.marks}\`);
+      doc.font('Helvetica-Bold').text(`Score: ${score} / ${ans.marks}`);
       if (ans.teacher_comment) {
-        doc.font('Helvetica').text(\`Comment: \${ans.teacher_comment}\`);
+        doc.font('Helvetica').text(`Comment: ${ans.teacher_comment}`);
       }
       
       doc.moveDown();
@@ -945,7 +945,7 @@ router.get('/attempts/:id/pdf', requireTeacherAuth, async (req, res, next) => {
       doc.moveDown();
     }
 
-    doc.fontSize(16).font('Helvetica-Bold').text(\`Total Score: \${earnedMarks} / \${totalMarks}\`, { align: 'right' });
+    doc.fontSize(16).font('Helvetica-Bold').text(`Total Score: ${earnedMarks} / ${totalMarks}`, { align: 'right' });
 
     doc.end();
 

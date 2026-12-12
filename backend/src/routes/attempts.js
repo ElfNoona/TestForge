@@ -8,16 +8,7 @@
  * POST /attempts/:id/answers    — upsert one or more answers (autosave)
  * POST /attempts/:id/submit     — mark attempt as submitted (enforces time cutoff)
  *
-'use strict'
 
-/**
- * routes/attempts.js — four core exam-attempt endpoints.
- *
- * POST /attempts/start          — validate access code, create attempt, return JWT
- * GET  /attempts/:id/state      — server-authoritative remaining time + question list
- * POST /attempts/:id/answers    — upsert one or more answers (autosave)
- * POST /attempts/:id/submit     — mark attempt as submitted (enforces time cutoff)
- *
  * Timer is ALWAYS computed server-side from start_time + duration_seconds.
  * The server refuses to accept /answers or /submit after time has expired.
  */
