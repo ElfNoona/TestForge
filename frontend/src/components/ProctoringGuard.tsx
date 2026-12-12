@@ -8,16 +8,6 @@ interface Props {
   children: ReactNode
 }
 
-function statusColor(status: ProctoringStatus): string {
-  switch (status) {
-    case 'ACTIVE':       return 'var(--color-success)'
-    case 'DEGRADED':     return 'var(--color-warning)'
-    case 'CONNECTING':   return 'var(--color-warning)'
-    case 'DISCONNECTED': return 'var(--color-danger)'
-    default:             return 'var(--color-muted)'
-  }
-}
-
 /**
  * ProctoringGuard — pure presentational component that overlays connection
  * alerts, the webcam preview circle, and active status badges over the exam layout.
