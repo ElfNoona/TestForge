@@ -2,18 +2,13 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
 
 interface Props {
   status: SaveStatus
-  lastSavedAt?: Date | null
-}
-
-function formatTime(d: Date) {
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
 /**
  * AutosaveIndicator — compact badge showing the current autosave state.
  * idle → invisible, saving → spinner, saved → checkmark + time, failed → warning
  */
-export default function AutosaveIndicator({ status, lastSavedAt }: Props) {
+export default function AutosaveIndicator({ status }: Props) {
   if (status === 'idle') return null
 
   return (

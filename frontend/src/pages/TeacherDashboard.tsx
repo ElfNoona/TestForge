@@ -380,7 +380,6 @@ export default function TeacherDashboard() {
   // KPI Calculations
   const activeCount = candidates.filter((c) => c.attemptStatus === 'active').length
   const submittedCount = candidates.filter((c) => c.attemptStatus === 'submitted').length
-  const criticalCount = candidates.filter((c) => c.riskLevel === 'CRITICAL' || c.riskLevel === 'HIGH').length
   const completionRate = candidates.length > 0 ? Math.round((submittedCount / candidates.length) * 100) : 0
 
   // Global Reset Conditions

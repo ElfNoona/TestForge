@@ -41,7 +41,6 @@ export default function ExamPage() {
     }
   })
   const [saveStatus,      setSaveStatus]     = useState<SaveStatus>('idle')
-  const [lastSavedAt,     setLastSavedAt]    = useState<Date | null>(null)
   const [submitLoading,   setSubmitLoading]  = useState(false)
   const [isSubmitOpen,    setIsSubmitOpen]   = useState(false)
   const [systemCheckPassed, setSystemCheckPassed] = useState(false)
@@ -124,7 +123,6 @@ export default function ExamPage() {
       await api.saveAnswers(attemptId, answers, token)
       isDirtyRef.current = false
       setSaveStatus('saved')
-      setLastSavedAt(new Date())
       setTimeout(() => setSaveStatus((s) => (s === 'saved' ? 'idle' : s)), 3000)
     } catch {
       setSaveStatus('failed')
@@ -265,7 +263,7 @@ export default function ExamPage() {
           </div>
 
           <div className="exam-header-right">
-            <AutosaveIndicator status={saveStatus} lastSavedAt={lastSavedAt} />
+            <AutosaveIndicator status={saveStatus} />
             <div className="exam-divider" aria-hidden="true" />
             <ExamTimer initialSeconds={state.remainingSeconds} onTimeUp={handleConfirmSubmit} />
             <div className="exam-divider" aria-hidden="true" />
