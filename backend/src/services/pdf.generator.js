@@ -4,9 +4,10 @@ const PDFDocument = require('pdfkit');
  * Generates a PDF buffer containing the student's answer sheet.
  * @param {Object} studentData - The student object (e.g. { id, name, roll_number })
  * @param {Array} answers - The array of answers for this student, extracted from the exam JSON.
+ * @param {Object} proctoringData - Optional proctoring counters for the student's attempt.
  * @returns {Promise<Buffer>}
  */
-function generateStudentPdfBuffer(studentData, answers, questionSetName) {
+function generateStudentPdfBuffer(studentData, answers, questionSetName, proctoringData) {
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({ margin: 50 });
@@ -30,6 +31,21 @@ function generateStudentPdfBuffer(studentData, answers, questionSetName) {
       doc.moveDown();
       doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
       doc.moveDown();
+
+      if (proctoringData) {
+        doc.fontSize(16).font('Helvetica-Bold').text('Proctoring & Integrity Summary');
+        doc.moveDown(0.5);
+        doc.fontSize(12).font('Helvetica').text(`Total Risk Score: ${proctoringData.risk_score || 0}`);
+        doc.text(`Tab Switches (Hidden): ${proctoringData.tab_switch_count || 0}`);
+        doc.text(`Window Blurs (Out of Focus): ${proctoringData.window_blur_count || 0}`);
+        doc.text(`Fullscreen Exits: ${proctoringData.fullscreen_exit_count || 0}`);
+        doc.text(`Copy & Paste Events: ${(proctoringData.copy_count || 0) + (proctoringData.paste_count || 0)}`);
+        doc.text(`Camera Interruptions: ${proctoringData.camera_interruptions || 0}`);
+        doc.text(`Screen Share Interruptions: ${proctoringData.screen_interruptions || 0}`);
+        doc.moveDown();
+        doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
+        doc.moveDown();
+      }
 
       if (!answers || answers.length === 0) {
         doc.fontSize(12).font('Helvetica-Oblique').text('No answers submitted for this assessment.');

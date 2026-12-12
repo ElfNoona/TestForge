@@ -28,8 +28,18 @@ export default function ExamPage() {
 
   const [state,           setState]          = useState<AttemptState | null>(null)
   const [error,           setError]          = useState<string | null>(null)
-  const [questionIdx,     setQuestionIdx]    = useState(0)
-  const [answers,         setAnswers]        = useState<Record<string, string>>({})
+  const [questionIdx,     setQuestionIdx]    = useState(() => {
+    const stored = sessionStorage.getItem(`krs_exam_idx_${attemptId}`)
+    return stored ? parseInt(stored, 10) : 0
+  })
+  const [answers,         setAnswers]        = useState<Record<string, string>>(() => {
+    try {
+      const stored = sessionStorage.getItem(`krs_exam_answers_${attemptId}`)
+      return stored ? JSON.parse(stored) : {}
+    } catch {
+      return {}
+    }
+  })
   const [saveStatus,      setSaveStatus]     = useState<SaveStatus>('idle')
   const [lastSavedAt,     setLastSavedAt]    = useState<Date | null>(null)
   const [submitLoading,   setSubmitLoading]  = useState(false)
@@ -59,7 +69,7 @@ export default function ExamPage() {
 
   const pollRef    = useRef<ReturnType<typeof setInterval> | null>(null)
   const saveRef    = useRef<ReturnType<typeof setInterval> | null>(null)
-  const isDirtyRef = useRef(false)
+  const isDirtyRef = useRef(Object.keys(answers).length > 0)
 
   if (!token) {
     return (
@@ -88,6 +98,17 @@ export default function ExamPage() {
     try {
       const data = await api.getAttemptState(attemptId, token)
       setState(data)
+      
+      // Pre-populate answers from saved state if local answers are currently empty
+      if (data.savedAnswers) {
+        setAnswers(prev => {
+          if (Object.keys(prev).length === 0) {
+            return data.savedAnswers || {}
+          }
+          return prev
+        })
+      }
+      
       if (data.submitted || data.remainingSeconds <= 0) {
         navigate('/submit-confirm')
       }
@@ -119,6 +140,14 @@ export default function ExamPage() {
       if (saveRef.current) clearInterval(saveRef.current)
     }
   }, [fetchState, performSave])
+
+  useEffect(() => {
+    if (attemptId) sessionStorage.setItem(`krs_exam_idx_${attemptId}`, questionIdx.toString())
+  }, [questionIdx, attemptId])
+
+  useEffect(() => {
+    if (attemptId) sessionStorage.setItem(`krs_exam_answers_${attemptId}`, JSON.stringify(answers))
+  }, [answers, attemptId])
 
   function handleAnswerChange(questionId: string, value: string) {
     setAnswers((prev) => ({ ...prev, [questionId]: value }))

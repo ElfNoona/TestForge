@@ -8,6 +8,7 @@ import ExamPage from './pages/ExamPage'
 import SubmitConfirmPage from './pages/SubmitConfirmPage'
 import TeacherDashboard from './pages/TeacherDashboard'
 import SessionReviewPage from './pages/SessionReviewPage'
+import MobileBlocker from './components/MobileBlocker'
 
 function App() {
   const [splashDone, setSplashDone] = useState(false)
@@ -18,7 +19,9 @@ function App() {
 
   return (
     <AuthProvider>
-      <AppInner splashDone={splashDone} onSplashComplete={handleSplashComplete} />
+      <MobileBlocker>
+        <AppInner splashDone={splashDone} onSplashComplete={handleSplashComplete} />
+      </MobileBlocker>
     </AuthProvider>
   )
 }

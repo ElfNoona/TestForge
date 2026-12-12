@@ -43,6 +43,10 @@ router.post('/start', async (req, res, next) => {
       return res.status(403).json({ error: 'This exam has ended.' })
     }
 
+    if (student.qs_status !== 'published') {
+      return res.status(403).json({ error: 'The test will start soon, please try again later' })
+    }
+
     // 2. Prevent duplicate attempts if one is already active
     const attemptRes = await db.query(
       'SELECT * FROM attempts WHERE student_id = $1 ORDER BY start_time DESC LIMIT 1',
@@ -306,6 +310,12 @@ router.post('/:id/run-code', requireStudentAuth, async (req, res, next) => {
     const attemptRes = await db.query('SELECT * FROM attempts WHERE id = $1', [id])
     if (attemptRes.rows.length === 0) return res.status(404).json({ error: 'Attempt not found' })
     
+    // Verify question allows code execution
+    const questionRes = await db.query('SELECT type FROM questions WHERE id = $1', [questionId])
+    if (questionRes.rows.length === 0 || !['coding', 'debug'].includes(questionRes.rows[0].type)) {
+      return res.status(403).json({ error: 'Code execution is only allowed for coding or debug questions' })
+    }
+    
     const attempt = attemptRes.rows[0]
     const authStudentId = req.student.studentId || req.student.student_id
     if (attempt.student_id !== authStudentId) return res.status(403).json({ error: 'Forbidden' })
@@ -317,20 +327,12 @@ router.post('/:id/run-code', requireStudentAuth, async (req, res, next) => {
       return res.status(403).json({ error: 'Exam time has expired. Attempt has been auto-submitted.' })
     }
 
-    // Fetch visible test cases for the question (all test cases are now visible)
-    const testCasesRes = await db.query(
-      'SELECT stdin, expected_stdout FROM test_cases WHERE question_id = $1',
-      [questionId]
-    )
-    const testCases = testCasesRes.rows
-
     // Forward to BullMQ code-execution queue
     const job = await executionQueue.add('execute', {
       attemptId: id,
       questionId,
       code,
-      language,
-      testCases
+      language
     })
 
     res.json({ jobId: job.id })

@@ -16,7 +16,7 @@ console.log(`[Worker] Grading Service URL: ${GRADING_SERVICE_URL}`)
 const worker = new Worker(
   'code-execution',
   async (job) => {
-    const { attemptId, questionId, code, language, testCases } = job.data
+    const { attemptId, questionId, code, language } = job.data
 
     console.log(`[Job ${job.id}] Executing code for Attempt: ${attemptId}, Question: ${questionId}`)
 
@@ -24,7 +24,7 @@ const worker = new Worker(
     const response = await fetch(`${GRADING_SERVICE_URL}/grade/execute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, language, testCases })
+      body: JSON.stringify({ code, language })
     })
 
     if (!response.ok) {

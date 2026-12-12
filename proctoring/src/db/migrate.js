@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS proctoring_sessions (
   risk_level                TEXT NOT NULL DEFAULT 'LOW',
   tab_switch_count          INT NOT NULL DEFAULT 0,
   fullscreen_exit_count     INT NOT NULL DEFAULT 0,
+  window_blur_count         INT NOT NULL DEFAULT 0,
   copy_count                INT NOT NULL DEFAULT 0,
   paste_count               INT NOT NULL DEFAULT 0,
   camera_interruptions      INT NOT NULL DEFAULT 0,
@@ -111,6 +112,7 @@ CREATE INDEX IF NOT EXISTS idx_proctoring_media_event ON proctoring_media(event_
 CREATE INDEX IF NOT EXISTS idx_proctoring_media_expires ON proctoring_media(expires_at) WHERE expires_at IS NOT NULL;
 
 -- Migration steps for existing tables:
+ALTER TABLE proctoring_sessions ADD COLUMN IF NOT EXISTS window_blur_count INT NOT NULL DEFAULT 0;
 ALTER TABLE proctoring_incidents ALTER COLUMN status SET DEFAULT 'UNREVIEWED';
 UPDATE proctoring_incidents SET status = 'UNREVIEWED' WHERE status = 'OPEN';
 `

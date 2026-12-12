@@ -61,4 +61,46 @@ router.delete('/internal/assessments/:assessmentId/media', requireInternalAuth, 
   } catch (err) { next(err) }
 });
 
+/**
+ * DELETE /internal/database/media
+ * Internal endpoint to completely wipe ALL proctoring media for a global database reset.
+ */
+router.delete('/internal/database/media', requireInternalAuth, async (req, res, next) => {
+  try {
+    // Find ALL media in the database
+    const query = `
+      SELECT id, storage_key 
+      FROM proctoring_media 
+      WHERE status != $1
+    `;
+    const resMedia = await db.query(query, [MEDIA_STATES.DELETED]);
+    
+    let deletedCount = 0;
+    const failedKeys = [];
+    
+    for (const row of resMedia.rows) {
+      try {
+        console.log(`[internal-global-reset] Deleting object: ${row.storage_key}`);
+        await mediaService.storageAdapter.deleteObject(row.storage_key);
+        await db.query(`UPDATE proctoring_media SET status = $1 WHERE id = $2`, [MEDIA_STATES.DELETED, row.id]);
+        deletedCount++;
+      } catch (e) {
+        if (e.code === 'ENOENT' || e.name === 'NotFound') {
+          await db.query(`UPDATE proctoring_media SET status = $1 WHERE id = $2`, [MEDIA_STATES.DELETED, row.id]);
+          deletedCount++;
+        } else {
+          console.error(`[internal-global-reset] Failed to delete ${row.storage_key}:`, e);
+          failedKeys.push(row.storage_key);
+        }
+      }
+    }
+    
+    if (failedKeys.length > 0) {
+      return res.status(500).json({ error: 'Failed to delete some physical media objects globally', failedKeys });
+    }
+    
+    res.json({ success: true, deletedCount });
+  } catch (err) { next(err) }
+});
+
 module.exports = router;

@@ -167,7 +167,7 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
     )
   }
 
-  const showEditor = question.type === 'coding' || question.type === 'debug' || question.type === 'output-prediction'
+  const showEditor = question.type === 'coding' || question.type === 'debug'
 
   // Map file extension labels based on question type
   const fileTabLabel = question.type === 'coding' ? 'main.dart' :
@@ -224,7 +224,7 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
       <div className="split-pane-right">
         <div className="pane-header">
           <div className="pane-tab active">
-            {showEditor ? fileTabLabel : question.type === 'subjective' ? 'Essay Answer' : 'Selection Area'}
+            {showEditor ? fileTabLabel : (question.type === 'subjective' || question.type === 'output-prediction') ? 'Predicted Output' : 'Selection Area'}
           </div>
         </div>
 
@@ -273,51 +273,36 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
               </div>
             </div>
 
-            {/* Run Results Display */}
-            {runResults && (
-              <div style={{ padding: '1rem', background: 'var(--color-bg)', borderTop: '1px solid var(--color-border)', flexShrink: 0, overflowY: 'auto', maxHeight: '35%' }}>
-                 <h4 style={{ fontSize: '0.8rem', color: 'var(--color-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Execution Results:</h4>
-                 {runResults.map((res: any, idx: number) => (
-                   <div key={idx} style={{ marginBottom: '0.75rem', fontFamily: 'var(--font-mono)', fontSize: '0.8rem', padding: '0.75rem', borderRadius: 'var(--radius-sm)', background: 'rgba(0,0,0,0.2)', borderLeft: `3px solid ${res.status?.id === 3 ? 'var(--color-success)' : 'var(--color-danger)'}` }}>
-                     <div style={{ fontWeight: 600, color: 'var(--color-text-strong)', marginBottom: '0.25rem' }}>
-                       Test Case {idx + 1}: {res.status?.description || res.error}
-                     </div>
-                     {res.stdout && <div style={{ color: 'var(--color-text)', whiteSpace: 'pre-wrap' }}>{res.stdout}</div>}
-                     {res.stderr && <div style={{ color: 'var(--color-danger)', whiteSpace: 'pre-wrap' }}>{res.stderr}</div>}
-                     {res.compile_output && <div style={{ color: 'var(--color-warning)', whiteSpace: 'pre-wrap' }}>{res.compile_output}</div>}
-                   </div>
-                 ))}
+            {/* Run Results Display (Terminal Window) */}
+            <div style={{
+              borderTop: '1px solid var(--color-border)',
+              background: 'var(--color-surface)',
+              padding: '1.25rem',
+              flexShrink: 0,
+            }}>
+              <div style={{ fontWeight: 600, fontSize: '0.75rem', color: 'var(--color-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                OUTPUT:
               </div>
-            )}
-
-
-            {question.type === 'output-prediction' && (
               <div style={{
-                borderTop: '1px solid var(--color-border)',
-                background: 'var(--color-surface)',
-                padding: '1.25rem',
-                flexShrink: 0,
+                width: '100%', minHeight: '80px', maxHeight: '150px', padding: '0.75rem', background: 'var(--color-bg)',
+                border: '1px solid var(--color-border)', borderRadius: '4px', color: 'var(--color-text)',
+                fontFamily: 'var(--font-mono)', fontSize: '0.9rem', overflowY: 'auto', whiteSpace: 'pre-wrap'
               }}>
-                <label
-                  htmlFor={`answer-${question.id}`}
-                  style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.72rem',
-                    color: 'var(--color-text-strong)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}
-                >
-                  Expected stdout:
-                </label>
-                <textarea
-                  id={`answer-${question.id}`}
-                  rows={4}
-                  value={answerValue}
-                  onChange={(e) => onAnswerChange(question.id, e.target.value)}
-                  placeholder="Enter stdout text here…"
-                  spellCheck={false}
-                  style={{ fontFamily: 'var(--font-mono)', fontSize: '0.85rem', resize: 'none' }}
-                />
+                {!runResults && <span style={{ color: 'var(--color-muted)' }}>Run code to see output...</span>}
+                {runResults && runResults.map((res: any, idx: number) => (
+                  <div key={idx} style={{ marginBottom: idx < runResults.length - 1 ? '1rem' : '0' }}>
+                    {res.stdout && <div style={{ color: 'var(--color-text)' }}>{res.stdout}</div>}
+                    {res.stderr && <div style={{ color: 'var(--color-danger)' }}>{res.stderr}</div>}
+                    {res.compile_output && <div style={{ color: 'var(--color-warning)' }}>{res.compile_output}</div>}
+                    {!res.stdout && !res.stderr && !res.compile_output && (
+                      <div style={{ color: 'var(--color-muted)' }}>{res.status?.description || res.error || 'Execution finished with no output'}</div>
+                    )}
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
           </div>
-        ) : question.type === 'subjective' ? (
+        ) : (question.type === 'subjective' || question.type === 'output-prediction') ? (
           <div style={{ padding: '2rem', flex: 1, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             <span style={{ color: 'var(--color-muted)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, marginBottom: '0.25rem' }}>
               Your Answer:

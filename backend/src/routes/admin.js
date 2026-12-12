@@ -13,6 +13,7 @@
  */
 
 const { Router } = require('express')
+const jwt = require('jsonwebtoken')
 const { requireTeacherAuth } = require('../middleware/auth')
 const db = require('../db')
 const multer = require('multer')
@@ -241,11 +242,41 @@ router.post('/question-sets/:id/end', requireTeacherAuth, async (req, res, next)
       return res.status(400).json({ error: 'Question set is already ended' })
     }
 
+    // Auto-submit all active attempts for this question set
+    const activeAttemptsRes = await db.query(
+      `SELECT a.id 
+       FROM attempts a
+       JOIN students s ON s.id = a.student_id
+       WHERE s.question_set_id = $1 AND a.submitted_at IS NULL`,
+      [id]
+    )
+
+    if (activeAttemptsRes.rows.length > 0) {
+      const attemptIds = activeAttemptsRes.rows.map(row => row.id)
+      
+      // Update DB to mark them as submitted
+      await db.query(
+        `UPDATE attempts SET submitted_at = now() WHERE id = ANY($1)`,
+        [attemptIds]
+      )
+
+      // Notify proctoring service asynchronously to end sessions
+      const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000'
+      const serviceKey = process.env.INTERNAL_SERVICE_KEY || 'dev-service-key'
+      
+      Promise.allSettled(attemptIds.map(attemptId => 
+        fetch(`${proctoringUrl}/internal/sessions/${attemptId}/end`, {
+          method: 'POST',
+          headers: { 'X-Service-Key': serviceKey }
+        })
+      )).catch(err => console.error('[admin-end-test] Error auto-ending proctoring sessions:', err))
+    }
+
     const result = await db.query(
       `UPDATE question_sets SET status = 'ended' WHERE id = $1 RETURNING *`,
       [id]
     )
-    res.json({ questionSet: result.rows[0] })
+    res.json({ questionSet: result.rows[0], autoSubmittedCount: activeAttemptsRes.rows.length })
   } catch (err) { next(err) }
 })
 
@@ -272,12 +303,16 @@ async function generateExportJson(id) {
   const attemptIds = attemptsList.map(a => a.id);
   let answersList = [];
   let gradesList = [];
+  let proctoringSessionsList = [];
   if (attemptIds.length > 0) {
     const ansRes = await db.query(`SELECT id, attempt_id, question_id, answer_text, saved_at FROM answers WHERE attempt_id = ANY($1)`, [attemptIds]);
     answersList = ansRes.rows;
 
     const gradeRes = await db.query(`SELECT attempt_id, question_id, auto_score, max_score, teacher_score, teacher_comment FROM grades WHERE attempt_id = ANY($1)`, [attemptIds]);
     gradesList = gradeRes.rows;
+
+    const proctoringRes = await db.query(`SELECT attempt_id, risk_score, tab_switch_count, fullscreen_exit_count, window_blur_count, copy_count, paste_count, camera_interruptions, screen_interruptions FROM proctoring_sessions WHERE attempt_id = ANY($1)`, [attemptIds]);
+    proctoringSessionsList = proctoringRes.rows;
   }
 
   const qRes = await db.query(`SELECT id, type, prompt, marks, options, starter_code, correct_answer, order_index FROM questions WHERE question_set_id = $1 ORDER BY order_index ASC`, [id]);
@@ -331,6 +366,7 @@ async function generateExportJson(id) {
           submitted_at: attempt.submitted_at,
           duration_seconds: attempt.duration_seconds
         } : null,
+        proctoring_session: attempt ? proctoringSessionsList.find(p => p.attempt_id === attempt.id) || null : null,
         answers: answers
       };
     })
@@ -405,8 +441,9 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
       
       for (const media of mediaRes.rows) {
         try {
+          const systemTeacherToken = jwt.sign({ email: 'system@krs.org', role: 'teacher' }, process.env.JWT_SECRET || 'change-me-in-production', { expiresIn: '1h' });
           const urlRes = await fetch(`${proctoringUrl}/api/v1/media/${media.id}/url`, {
-            headers: { 'Authorization': 'Bearer mock-teacher-token' }
+            headers: { 'Authorization': `Bearer ${systemTeacherToken}` }
           });
           if (urlRes.ok) {
             const { downloadUrl } = await urlRes.json();
@@ -558,6 +595,66 @@ router.post('/question-sets/:id/reset', requireTeacherAuth, async (req, res, nex
   } catch (err) { next(err) }
 });
 
+// ── POST /admin/database/reset ──────────────────────────────────────────────
+router.post('/database/reset', requireTeacherAuth, async (req, res, next) => {
+  try {
+    const { confirmation } = req.body;
+
+    if (confirmation !== 'RESET_ALL') {
+      return res.status(400).json({ error: 'Missing or invalid confirmation. Must send { confirmation: "RESET_ALL" }' });
+    }
+
+    // 1. Verify ALL question sets are ended or archived
+    const checkRes = await db.query(`SELECT status FROM question_sets`);
+    const allQuestionSets = checkRes.rows;
+    
+    if (allQuestionSets.length > 0) {
+      const allEndedOrArchived = allQuestionSets.every(qs => qs.status === 'ended' || qs.status === 'archived');
+      if (!allEndedOrArchived) {
+        return res.status(400).json({ error: 'Cannot reset database because one or more question sets are active (draft or published).' });
+      }
+    }
+
+    // 2. Delete ALL physical media via internal proctoring route globally
+    const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000';
+    try {
+      const resetRes = await fetch(`${proctoringUrl}/internal/database/media`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${process.env.INTERNAL_SERVICE_KEY || 'dev-service-key'}` }
+      });
+      
+      if (!resetRes.ok) {
+        const errorData = await resetRes.json();
+        return res.status(500).json({ error: 'Failed to delete global physical media', details: errorData });
+      }
+    } catch (e) {
+      return res.status(500).json({ error: 'Failed to communicate with proctoring service for global media deletion', details: e.message });
+    }
+
+    // 3. Transactional GLOBAL DB Cleanup
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      
+      // Perform a cascading global wipe of all core tracking tables
+      // We truncate the root tables with CASCADE to wipe all child tables safely
+      await client.query(`TRUNCATE TABLE proctoring_sessions CASCADE;`);
+      await client.query(`TRUNCATE TABLE question_sets CASCADE;`);
+      // truncate students just in case any were unassigned to a question_set
+      await client.query(`TRUNCATE TABLE students CASCADE;`);
+      
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+
+    res.json({ success: true, message: 'Database has been completely wiped.' });
+  } catch (err) { next(err) }
+});
+
 // ── GET /admin/question-sets/:id/students/:studentId/export ─────────────
 router.get('/question-sets/:id/students/:studentId/export', requireTeacherAuth, async (req, res, next) => {
   try {
@@ -587,7 +684,7 @@ router.get('/question-sets/:id/students/:studentId/export', requireTeacherAuth, 
 
     // 1. Generate and append PDF
     try {
-      const pdfBuffer = await generateStudentPdfBuffer(studentData.student, studentData.answers, exportJson.question_set.name);
+      const pdfBuffer = await generateStudentPdfBuffer(studentData.student, studentData.answers, exportJson.question_set.name, studentData.proctoring_session);
       archive.append(pdfBuffer, { name: `${studentLabel}_answer_sheet.pdf` });
     } catch (e) {
       console.error(`[export] Error generating PDF for ${studentLabel}:`, e);
@@ -602,8 +699,9 @@ router.get('/question-sets/:id/students/:studentId/export', requireTeacherAuth, 
       const mediaRes = await db.query(`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'VERIFIED'`, [session.id]);
       for (const media of mediaRes.rows) {
         try {
+          const systemTeacherToken = jwt.sign({ email: 'system@krs.org', role: 'teacher' }, process.env.JWT_SECRET || 'change-me-in-production', { expiresIn: '1h' });
           const urlRes = await fetch(`${proctoringUrl}/api/v1/media/${media.id}/url`, {
-            headers: { 'Authorization': 'Bearer mock-teacher-token' }
+            headers: { 'Authorization': `Bearer ${systemTeacherToken}` }
           });
           if (urlRes.ok) {
             const { downloadUrl } = await urlRes.json();
@@ -983,7 +1081,10 @@ router.get('/attempts/:id/pdf', requireTeacherAuth, async (req, res, next) => {
     
     const answers = answersRes.rows;
 
-    const pdfBuffer = await generateStudentPdfBuffer(attempt, answers, 'Student Submission Report');
+    const proctoringRes = await db.query(`SELECT attempt_id, risk_score, tab_switch_count, fullscreen_exit_count, window_blur_count, copy_count, paste_count, camera_interruptions, screen_interruptions FROM proctoring_sessions WHERE attempt_id = $1`, [id]);
+    const proctoringSession = proctoringRes.rows.length > 0 ? proctoringRes.rows[0] : null;
+
+    const pdfBuffer = await generateStudentPdfBuffer(attempt, answers, 'Student Submission Report', proctoringSession);
     
     // Set headers
     res.setHeader('Content-Type', 'application/pdf');

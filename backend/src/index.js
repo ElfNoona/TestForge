@@ -3,7 +3,7 @@
 require('dotenv').config()
 const express = require('express')
 const cors = require('cors')
-const rateLimit = require('express-rate-limit')
+const securityHeaders = require('./middleware/securityheaders')
 
 const attemptsRouter = require('./routes/attempts')
 const teacherAuthRouter = require('./routes/teacherAuth')
@@ -19,8 +19,8 @@ app.use(cors({
 }))
 app.use(express.json())
 
-// Basic rate limiting — tighten for production
-app.use(rateLimit({ windowMs: 60_000, max: 200, standardHeaders: true }))
+// Apply Security Headers globally
+app.use(securityHeaders)
 
 // ── Routes ──────────────────────────────────────────────────────────────────
 app.use('/attempts', attemptsRouter)

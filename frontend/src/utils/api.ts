@@ -20,6 +20,7 @@ export interface AttemptState {
   remainingSeconds: number
   submitted: boolean
   questions: Question[]
+  savedAnswers?: Record<string, string>
   currentQuestionIndex?: number
 }
 
