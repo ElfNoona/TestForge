@@ -173,6 +173,7 @@ export default function ExamPage() {
       }
 
       await api.submitAttempt(attemptId, token)
+      localStorage.removeItem('active_exam')
       navigate('/submit-confirm')
     } catch {
       setError('Submission failed — please try again or raise your hand.')

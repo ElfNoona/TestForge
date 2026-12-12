@@ -709,7 +709,7 @@ export default function TeacherDashboard() {
               <div style={{ marginTop: '2rem', padding: '1.5rem', backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}>
                 <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem', fontWeight: 600 }}>Import Students</h3>
                 <p style={{ fontSize: '0.82rem', color: 'var(--color-muted)', marginBottom: '1rem' }}>
-                  Upload a .csv or .xlsx spreadsheet containing columns: <code>name</code>, <code>access_code</code>, <code>slot_id</code>, <code>question_set_id</code>.
+                  Upload a .csv or .xlsx spreadsheet containing columns: <code>name</code>, <code>roll_number</code>, <code>access_code</code>, <code>slot_id</code>, <code>question_set_id</code>.
                 </p>
                 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>

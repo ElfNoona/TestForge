@@ -50,13 +50,25 @@ export default function LoginPage() {
         localStorage.setItem('teacher_token', data.token)
         navigate('/teacher')
       } else {
-        const data = await api.startAttempt(code.trim().toUpperCase())
+        const enteredCode = code.trim().toUpperCase()
+        
+        // Prevent multi-tab logging into a different student
+        const activeExamCode = localStorage.getItem('active_exam')
+        if (activeExamCode && activeExamCode !== enteredCode) {
+          setError('Forbidden action, you are already in the middle of an active exam session')
+          setLoading(false)
+          return
+        }
+
+        const data = await api.startAttempt(enteredCode)
         login(
           data.token,
           data.attemptId,
           data.proctoring?.sessionId ?? null,
           data.proctoring?.status ?? null
         )
+        // Set the active exam lock in localStorage
+        localStorage.setItem('active_exam', enteredCode)
         navigate(`/exam/${data.attemptId}`)
       }
     } catch (err: unknown) {

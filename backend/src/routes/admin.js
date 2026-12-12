@@ -86,7 +86,7 @@ router.post('/students/upload', requireTeacherAuth, upload.single('file'), async
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]
-      const { name, access_code, slot_id, question_set_id } = row
+      const { name, access_code, slot_id, question_set_id, roll_number } = row
 
       if (!name || !access_code) {
         failed++
@@ -96,13 +96,14 @@ router.post('/students/upload', requireTeacherAuth, upload.single('file'), async
 
       try {
         await db.query(
-          `INSERT INTO students (name, access_code, slot_id, question_set_id)
-           VALUES ($1, $2, $3, $4)
+          `INSERT INTO students (name, access_code, slot_id, question_set_id, roll_number)
+           VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (access_code) DO UPDATE SET
              name             = EXCLUDED.name,
              slot_id          = EXCLUDED.slot_id,
-             question_set_id  = EXCLUDED.question_set_id`,
-          [name, access_code, slot_id || null, question_set_id || null]
+             question_set_id  = EXCLUDED.question_set_id,
+             roll_number      = EXCLUDED.roll_number`,
+          [name, access_code, slot_id || null, question_set_id || null, roll_number || null]
         )
         inserted++
       } catch (err) {
