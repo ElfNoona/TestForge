@@ -9,7 +9,7 @@
       "C) K-Means requires class labels before clustering. The centroids are updated using the farthest point in each cluster. Increasing K always decreases the Silhouette Score, and the algorithm stops only when accuracy reaches 100%.",
       "D) The initial centroids do not affect K-Means. K-Means++ randomly selects all centroids without considering their distance from existing centroids. WCSS alone always determines the best possible K, so the Elbow Method is unnecessary."
     ],
-    "starter_code": "A"
+    "correct_answer": "A"
   },
   {
     "type": "mcq",
@@ -21,7 +21,7 @@
       "C) Feature scaling is unnecessary for KNN because Euclidean distance automatically gives equal importance to all features regardless of their numerical ranges. Increasing k makes the decision boundary more complex and increases the effect of noisy points. KNN performs particularly well in very high-dimensional datasets because additional features always provide more useful information.",
       "D) KNN requires gradient descent during training to learn the optimal weights of each feature. Therefore, increasing the training dataset mainly increases training time rather than prediction time. Weighted KNN gives smaller weights to closer neighbors because farther neighbors provide more general information."
     ],
-    "starter_code": "A"
+    "correct_answer": "A"
   },
   {
     "type": "mcq",
@@ -33,7 +33,7 @@
       "C) Precision must necessarily be 98%",
       "D) The dataset cannot be used for classification"
     ],
-    "starter_code": "B"
+    "correct_answer": "B"
   },
   {
     "type": "mcq",
@@ -45,7 +45,7 @@
       "C) False Positive",
       "D) False Negative"
     ],
-    "starter_code": "C"
+    "correct_answer": "C"
   },
   {
     "type": "mcq",
@@ -57,7 +57,7 @@
       "C. It raises a ValueError due to the mismatched lengths.",
       "D. [2, 6, 3, 4]"
     ],
-    "starter_code": "B"
+    "correct_answer": "B"
   },
   {
     "type": "mcq",
@@ -69,7 +69,7 @@
       "C. Any continuous value",
       "D. Only values between 0 and 1"
     ],
-    "starter_code": "A"
+    "correct_answer": "A"
   },
   {
     "type": "mcq",
@@ -81,7 +81,7 @@
       "C. To create the confusion matrix",
       "D. To split the dataset into training and testing data"
     ],
-    "starter_code": "B"
+    "correct_answer": "B"
   },
   {
     "type": "mcq",
@@ -93,7 +93,7 @@
       "C. A study group that identifies weak topics after each mock test and focuses the next session on those weak spots",
       "D. A tailor making the same shirt size for every customer"
     ],
-    "starter_code": "C"
+    "correct_answer": "C"
   },
   {
     "type": "mcq",
@@ -105,7 +105,7 @@
       "C. [20, 40, 60]",
       "D. [60, 50, 40]"
     ],
-    "starter_code": "A"
+    "correct_answer": "A"
   },
   {
     "type": "mcq",
@@ -117,7 +117,7 @@
       "C) The correlation coefficient between x and y",
       "D) The total variance explained by the model"
     ],
-    "starter_code": "B"
+    "correct_answer": "B"
   },
   {
     "type": "subjective",

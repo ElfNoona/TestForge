@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS question_sets (
 CREATE TABLE IF NOT EXISTS questions (
   id                         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   question_set_id            UUID REFERENCES question_sets(id) ON DELETE CASCADE,
-  type                       TEXT NOT NULL CHECK (type IN ('mcq','output-prediction','debug','coding')),
+  type                       TEXT NOT NULL CHECK (type IN ('mcq','output-prediction','debug','coding','subjective')),
   prompt                     TEXT NOT NULL,
   options                    TEXT[],          -- MCQ choices only
   starter_code               TEXT,            -- coding / output-prediction / debug
@@ -117,6 +117,9 @@ ALTER TABLE question_sets ADD COLUMN IF NOT EXISTS duration_seconds INT NOT NULL
 ALTER TABLE question_sets ADD COLUMN IF NOT EXISTS export_status TEXT DEFAULT 'PENDING' CHECK (export_status IN ('PENDING', 'COMPLETE'));
 ALTER TABLE question_sets DROP CONSTRAINT IF EXISTS question_sets_status_check;
 ALTER TABLE question_sets ADD CONSTRAINT question_sets_status_check CHECK (status IN ('draft','published','ended','archived'));
+
+ALTER TABLE questions DROP CONSTRAINT IF EXISTS questions_type_check;
+ALTER TABLE questions ADD CONSTRAINT questions_type_check CHECK (type IN ('mcq','output-prediction','debug','coding','subjective'));
 `
 
 async function migrate() {

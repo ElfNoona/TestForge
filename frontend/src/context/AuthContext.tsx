@@ -9,7 +9,7 @@ interface AuthState {
   token: string | null
   attemptId: string | null
   proctoringSessionId: string | null
-  proctoringStatus: 'ACTIVE' | 'DEGRADED' | 'UNAVAILABLE' | null
+  proctoringStatus: 'CREATED' | 'ACTIVE' | 'DEGRADED' | 'UNAVAILABLE' | null
 }
 
 interface AuthContextValue extends AuthState {
@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     proctoringSessionId: string | null,
     proctoringStatus: string | null
   ) {
-    const status = ['ACTIVE', 'DEGRADED', 'UNAVAILABLE'].includes(proctoringStatus ?? '')
+    const status = ['CREATED', 'ACTIVE', 'DEGRADED', 'UNAVAILABLE'].includes(proctoringStatus ?? '')
       ? (proctoringStatus as AuthState['proctoringStatus'])
       : 'UNAVAILABLE'
     setAuth({ token, attemptId, proctoringSessionId, proctoringStatus: status })

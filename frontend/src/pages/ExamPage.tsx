@@ -41,6 +41,7 @@ export default function ExamPage() {
   const {
     status: proctorStatus,
     cameraActive,
+    cameraError,
     stream,
     captureFinalSnapshot
   } = useProctoring({
@@ -160,6 +161,23 @@ export default function ExamPage() {
         <p style={{ color: 'var(--color-muted)' }}>{error}</p>
         <button className="btn-ghost" onClick={fetchState} style={{ marginTop: '0.5rem' }}>
           Retry
+        </button>
+      </div>
+    )
+  }
+
+  // Block the assessment if proctoring is mandatory but camera is unavailable
+  if (proctorSessionId && cameraError) {
+    return (
+      <div className="error-page" role="alert">
+        <div className="error-code" style={{ fontSize: '3rem', color: 'var(--color-danger)' }}>🚫</div>
+        <h2 style={{ fontSize: '1.4rem', fontWeight: 700 }}>Camera Access Required</h2>
+        <p style={{ color: 'var(--color-muted)' }}>
+          This assessment requires mandatory proctoring. Your camera access was denied or the camera is unavailable.
+          Please ensure your webcam is connected and allow permissions in your browser.
+        </p>
+        <button className="btn-primary" onClick={() => window.location.reload()} style={{ marginTop: '1rem' }}>
+          Reload Page
         </button>
       </div>
     )

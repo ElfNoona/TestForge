@@ -21,6 +21,7 @@ interface QuestionSet {
   name: string
   version: number
   status: 'draft' | 'published' | 'ended' | 'archived'
+  export_status?: string
   question_count: number
   created_at: string
   published_at: string | null
@@ -106,6 +107,9 @@ export default function TeacherDashboard() {
   const [wipeConfirmText, setWipeConfirmText] = useState('')
   const [wipeConfirmCheckbox, setWipeConfirmCheckbox] = useState(false)
   const [isWiping, setIsWiping] = useState(false)
+
+  // Archive Modal State
+  const [archiveModalSet, setArchiveModalSet] = useState<{ id: string, name: string } | null>(null)
 
   const isMockMode = teacherToken === 'mock-teacher-token'
 
@@ -240,10 +244,6 @@ export default function TeacherDashboard() {
       setWipeModalSetId(null);
       alert('Assessment successfully wiped from the system.');
       await fetchQuestionSets();
-      if (selectedSetId === wipeModalSetId) {
-        setSelectedSetId(null);
-        setCandidates([]);
-      }
     } catch (err: any) {
       alert(`Failed to wipe assessment: ${err.message}`)
     } finally {
@@ -265,10 +265,6 @@ export default function TeacherDashboard() {
         throw new Error(err.error || `Failed (${res.status})`)
       }
       setQuestionSets(sets => sets.filter(s => s.id !== setId))
-      if (selectedSetId === setId) {
-        setSelectedSetId(null)
-        setCandidates([])
-      }
     } catch (err: any) {
       alert(`Failed to delete set: ${err.message}`)
     }
@@ -849,7 +845,7 @@ export default function TeacherDashboard() {
                             </span>
                             <button
                               className="btn-ghost"
-                              onClick={() => window.open(`${BASE_URL}/admin/question-sets/${qs.id}/export/archive?token=${teacherToken}`, '_blank')}
+                              onClick={() => setArchiveModalSet({ id: qs.id, name: qs.name })}
                               style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', border: '1px solid var(--color-border)' }}
                               title="Download complete ZIP archive containing JSON, submissions, and proctoring evidence"
                             >
@@ -897,6 +893,48 @@ export default function TeacherDashboard() {
           )}
         </main>
       </div>
+      {/* Archive Modal */}
+      {archiveModalSet && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+        }}>
+          <div style={{ background: 'var(--color-bg)', padding: '2rem', borderRadius: 'var(--radius)', width: '90%', maxWidth: '500px', maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
+            <h3 style={{ marginTop: 0, color: 'var(--color-text)' }}>Archive: {archiveModalSet.name}</h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+              Download individual student submission reports (PDF + Proctoring Media).
+            </p>
+            
+            <div style={{ marginTop: '1rem', flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {candidates.filter(c => c.question_set_id === archiveModalSet.id).length === 0 ? (
+                <div style={{ textAlign: 'center', color: 'var(--color-faint)', padding: '2rem' }}>
+                  No students attempted this assessment.
+                </div>
+              ) : (
+                candidates.filter(c => c.question_set_id === archiveModalSet.id).map(student => (
+                  <div key={student.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--color-surface)', padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)' }}>
+                    <div>
+                      <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{student.name}</div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>{student.access_code}</div>
+                    </div>
+                    <button 
+                      className="btn-primary" 
+                      onClick={() => window.open(`${BASE_URL}/admin/question-sets/${archiveModalSet.id}/students/${student.id}/export?token=${teacherToken}`, '_blank')}
+                      style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}
+                    >
+                      Download
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+              <button className="btn-ghost" onClick={() => setArchiveModalSet(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Wipe Assessment Modal */}
       {wipeModalSetId && (
         <div style={{

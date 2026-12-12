@@ -50,8 +50,12 @@ router.post('/start', async (req, res, next) => {
     )
 
     let attempt
-    if (attemptRes.rows.length > 0 && !attemptRes.rows[0].submitted_at) {
-      attempt = attemptRes.rows[0]
+    if (attemptRes.rows.length > 0) {
+      if (attemptRes.rows[0].submitted_at) {
+        return res.status(403).json({ error: 'You can only attempt this exam once.' })
+      } else {
+        attempt = attemptRes.rows[0]
+      }
     } else {
       const insertAttemptText = `
         INSERT INTO attempts (student_id, start_time, duration_seconds)

@@ -73,8 +73,8 @@ export default function ProctoringGuard({ status, cameraActive, stream, children
           <div
             style={{
               position: 'fixed',
-              bottom: '1rem',
-              right: '1rem',
+              bottom: '5rem',
+              right: '1.5rem',
               zIndex: 10000,
               display: 'flex',
               flexDirection: 'column',
@@ -153,49 +153,6 @@ export default function ProctoringGuard({ status, cameraActive, stream, children
                 />
                 Cam
               </div>
-            </div>
-
-            {/* 2. Connection Status Badge */}
-            <div
-              className="proctoring-badge"
-              style={{
-                position: 'relative',
-                zIndex: 100,
-                pointerEvents: 'auto',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.4rem 0.75rem',
-                background: 'var(--color-surface)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-sm)',
-                fontSize: '0.72rem',
-                color: 'var(--color-text)',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
-              }}
-              title={
-                status === 'DEGRADED' || status === 'DISCONNECTED'
-                  ? 'Proctoring connection unstable. Your events are buffered safely.'
-                  : 'Proctoring monitoring active.'
-              }
-            >
-              <span
-                className="dot"
-                style={{
-                  width: '6px',
-                  height: '6px',
-                  borderRadius: '50%',
-                  display: 'inline-block',
-                  background: statusColor(status),
-                  boxShadow: `0 0 8px ${statusColor(status)}`,
-                }}
-              />
-              <span style={{ fontWeight: 600, textTransform: 'uppercase', fontSize: '0.62rem', letterSpacing: '0.04em' }}>
-                {status === 'ACTIVE' && 'Proctoring Active'}
-                {status === 'CONNECTING' && 'Connecting...'}
-                {status === 'DEGRADED' && 'Buffered / Syncing'}
-                {status === 'DISCONNECTED' && 'Offline'}
-              </span>
             </div>
           </div>
         )}

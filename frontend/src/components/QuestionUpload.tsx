@@ -6,7 +6,7 @@ interface QuestionUploadProps {
   onSuccess?: (questionSetId: string, name: string) => void
 }
 
-type QuestionType = 'mcq' | 'output-prediction' | 'coding' | 'debug'
+type QuestionType = 'mcq' | 'output-prediction' | 'coding' | 'debug' | 'subjective'
 
 interface ValidationError {
   index: number
@@ -54,6 +54,12 @@ const QUESTION_TEMPLATES: Record<QuestionType, object> = {
       evaluation_config_id: 'eval_dart_factorial_debug_v1',
     },
     order_index: 3,
+  },
+  subjective: {
+    type: 'subjective',
+    prompt: 'Explain the difference between bagging and boosting in machine learning.',
+    marks: 5,
+    order_index: 4,
   },
 }
 
@@ -113,7 +119,7 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
     }
 
     const errors: ValidationError[] = []
-    const validTypes = ['mcq', 'output-prediction', 'coding', 'debug']
+    const validTypes = ['mcq', 'output-prediction', 'coding', 'debug', 'subjective']
 
     questions.forEach((q, i) => {
       if (!validTypes.includes(q.type)) {
@@ -317,7 +323,7 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
               Insert template:
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-              {(['mcq', 'output-prediction', 'coding', 'debug'] as QuestionType[]).map((type) => (
+              {(['mcq', 'output-prediction', 'coding', 'debug', 'subjective'] as QuestionType[]).map((type) => (
                 <button
                   key={type}
                   className="btn-ghost"

@@ -29,6 +29,12 @@ export default function SystemCheck({ attemptId, token, proctoringOrigin: _proct
   const videoRef = useRef<HTMLVideoElement>(null)
   const isRunning = useRef(false)
 
+  useEffect(() => {
+    if (videoRef.current && stream) {
+      videoRef.current.srcObject = stream
+    }
+  }, [stream])
+
   const updateCheckStatus = (id: string, status: CheckItem['status'], errorMsg?: string) => {
     setChecks((prev) =>
       prev.map((item) => (item.id === id ? { ...item, status, errorMsg } : item))
@@ -81,9 +87,9 @@ export default function SystemCheck({ attemptId, token, proctoringOrigin: _proct
     updateCheckStatus('websocket', 'checking')
     try {
       await new Promise<void>((resolve, reject) => {
-        const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws'
-        // Connect to proctoring port (7000 in dev, same origin in production behind proxy)
-        const wsHost = window.location.hostname + ':7000'
+        const originUrl = new URL(_proctoringOrigin || window.location.origin)
+        const wsProto = originUrl.protocol === 'https:' ? 'wss' : 'ws'
+        const wsHost = originUrl.host
         // Use a test path; server will reject non-session paths but the upgrade itself proves WS works
         const ws = new WebSocket(`${wsProto}://${wsHost}/ws/proctoring/00000000-0000-0000-0000-000000000001?token=probe`)
         const timeout = setTimeout(() => {

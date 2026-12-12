@@ -20,6 +20,7 @@ const XLSX = require('xlsx')
 const pdfParse = require('pdf-parse')
 const mammoth = require('mammoth')
 const aiParser = require('../services/aiParser')
+const { generateStudentPdfBuffer } = require('../services/pdf.generator')
 const PDFDocument = require('pdfkit')
 const archiver = require('archiver')
 
@@ -34,9 +35,23 @@ const router = Router()
 router.get('/students', requireTeacherAuth, async (req, res, next) => {
   try {
     const result = await db.query(
-      `SELECT id, name, access_code, slot_id, question_set_id, created_at
-       FROM students
-       ORDER BY name ASC`
+      `SELECT
+         s.id, s.name, s.access_code, s.slot_id, s.question_set_id, s.created_at,
+         a.id AS "attemptId",
+         CASE
+           WHEN a.submitted_at IS NOT NULL THEN 'submitted'
+           WHEN a.id IS NOT NULL THEN 'active'
+           ELSE NULL
+         END AS "attemptStatus"
+       FROM students s
+       LEFT JOIN LATERAL (
+         SELECT id, submitted_at
+         FROM attempts
+         WHERE student_id = s.id
+         ORDER BY start_time DESC
+         LIMIT 1
+       ) a ON true
+       ORDER BY s.name ASC`
     )
     res.json({ students: result.rows })
   } catch (err) { next(err) }
@@ -348,8 +363,8 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
 
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename=assessment_${id.substring(0,8)}_export.zip`);
-
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const { ZipArchive } = require('archiver');
+    const archive = new ZipArchive({ zlib: { level: 6 } });
     
     res.on('finish', async () => {
       // Mark export as COMPLETE in DB ONLY after successful stream
@@ -386,7 +401,7 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
       const studentLabel = studentInfo ? (studentInfo.student.roll_number || studentInfo.student.id.substring(0,8)) : session.student_id.substring(0,8);
       const mediaPrefix = `proctoring_evidence/${studentLabel}`;
 
-      const mediaRes = await db.query(`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'COMPLETED'`, [session.id]);
+      const mediaRes = await db.query(`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'VERIFIED'`, [session.id]);
       
       for (const media of mediaRes.rows) {
         try {
@@ -395,7 +410,13 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
           });
           if (urlRes.ok) {
             const { downloadUrl } = await urlRes.json();
-            const fullUrl = downloadUrl.startsWith('http') ? downloadUrl : `${proctoringUrl}${downloadUrl}`;
+            let fullUrl = downloadUrl.startsWith('http') ? downloadUrl : `${proctoringUrl}${downloadUrl}`;
+            
+            // Robustness fix: If it's a local storage URL, bypass Cloudflare and route internally via docker network
+            if (fullUrl.includes('/api/v1/media/local-download')) {
+              const urlObj = new URL(fullUrl);
+              fullUrl = `${proctoringUrl}${urlObj.pathname}${urlObj.search}`;
+            }
             
             const fileRes = await fetch(fullUrl);
             if (fileRes.ok) {
@@ -537,6 +558,78 @@ router.post('/question-sets/:id/reset', requireTeacherAuth, async (req, res, nex
   } catch (err) { next(err) }
 });
 
+// ── GET /admin/question-sets/:id/students/:studentId/export ─────────────
+router.get('/question-sets/:id/students/:studentId/export', requireTeacherAuth, async (req, res, next) => {
+  try {
+    const { id, studentId } = req.params;
+
+    const qsRes = await db.query(`SELECT status FROM question_sets WHERE id = $1`, [id]);
+    if (qsRes.rows.length === 0) return res.status(404).json({ error: 'Question set not found' });
+    
+    const exportJson = await generateExportJson(id);
+    if (!exportJson) return res.status(404).json({ error: 'Question set not found' });
+
+    const studentData = exportJson.students.find(s => s.student.id === studentId);
+    if (!studentData) return res.status(404).json({ error: 'Student not found in this assessment' });
+
+    const studentLabel = studentData.student.roll_number || studentData.student.id.substring(0,8);
+    
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename=student_${studentLabel}_export.zip`);
+
+    const { ZipArchive } = require('archiver');
+    const archive = new ZipArchive({ zlib: { level: 6 } });
+
+    res.on('finish', () => console.log(`[export] Sent student export for ${studentLabel}`));
+    archive.on('error', err => console.error(`[export] Student Archive error:`, err));
+
+    archive.pipe(res);
+
+    // 1. Generate and append PDF
+    try {
+      const pdfBuffer = await generateStudentPdfBuffer(studentData.student, studentData.answers, exportJson.question_set.name);
+      archive.append(pdfBuffer, { name: `${studentLabel}_answer_sheet.pdf` });
+    } catch (e) {
+      console.error(`[export] Error generating PDF for ${studentLabel}:`, e);
+      archive.append('Error generating PDF', { name: 'pdf_generation_error.txt' });
+    }
+
+    // 2. Fetch and append Media Files
+    const pRes = await db.query(`SELECT id FROM proctoring_sessions WHERE student_id = $1`, [studentId]);
+    const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000';
+
+    for (const session of pRes.rows) {
+      const mediaRes = await db.query(`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'VERIFIED'`, [session.id]);
+      for (const media of mediaRes.rows) {
+        try {
+          const urlRes = await fetch(`${proctoringUrl}/api/v1/media/${media.id}/url`, {
+            headers: { 'Authorization': 'Bearer mock-teacher-token' }
+          });
+          if (urlRes.ok) {
+            const { downloadUrl } = await urlRes.json();
+            let fullUrl = downloadUrl.startsWith('http') ? downloadUrl : `${proctoringUrl}${downloadUrl}`;
+            
+            // Robustness fix: If it's a local storage URL, bypass Cloudflare and route internally via docker network
+            if (fullUrl.includes('/api/v1/media/local-download')) {
+              const urlObj = new URL(fullUrl);
+              fullUrl = `${proctoringUrl}${urlObj.pathname}${urlObj.search}`;
+            }
+            const fileRes = await fetch(fullUrl);
+            if (fileRes.ok) {
+              const fileStream = require('stream').Readable.fromWeb(fileRes.body);
+              archive.append(fileStream, { name: `proctoring_evidence/${media.id}.jpg` });
+            }
+          }
+        } catch (e) {
+          console.error(`[export] Error streaming media ${media.id}:`, e.message);
+        }
+      }
+    }
+
+    archive.finalize();
+  } catch (err) { next(err) }
+});
+
 // ── DELETE /admin/question-sets/:id ──────────────────────────────────────────
 router.delete('/question-sets/:id', requireTeacherAuth, async (req, res, next) => {
   try {
@@ -611,7 +704,7 @@ router.post('/question-sets/:id/questions', requireTeacherAuth, async (req, res,
     }
 
     // Validate every question before touching the DB
-    const VALID_TYPES = ['mcq', 'output-prediction', 'coding', 'debug']
+    const VALID_TYPES = ['mcq', 'output-prediction', 'coding', 'debug', 'subjective']
     const VALID_EVAL_TYPES = ['compiler_tests', 'exact_match', 'normalised_match']
 
     const errors = []
@@ -890,64 +983,13 @@ router.get('/attempts/:id/pdf', requireTeacherAuth, async (req, res, next) => {
     
     const answers = answersRes.rows;
 
-    const doc = new PDFDocument({ margin: 50 });
+    const pdfBuffer = await generateStudentPdfBuffer(attempt, answers, 'Student Submission Report');
     
     // Set headers
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename=submission_${attempt.roll_number || 'unknown'}_${id.substring(0,8)}.pdf`);
     
-    doc.pipe(res);
-
-    // Title & Header
-    doc.fontSize(20).text('Student Submission Report', { align: 'center' });
-    doc.moveDown();
-    
-    doc.fontSize(12).text(`Name: ${attempt.name}`);
-    doc.text(`Roll Number: ${attempt.roll_number || 'N/A'}`);
-    doc.text(`Email: ${attempt.kiit_email || 'N/A'}`);
-    doc.text(`Attempt ID: ${attempt.id}`);
-    doc.text(`Started At: ${new Date(attempt.start_time).toLocaleString()}`);
-    doc.text(`Submitted At: ${attempt.submitted_at ? new Date(attempt.submitted_at).toLocaleString() : 'N/A'}`);
-    
-    doc.moveDown();
-    doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
-    doc.moveDown();
-
-    let totalMarks = 0;
-    let earnedMarks = 0;
-
-    for (const ans of answers) {
-      doc.fontSize(14).font('Helvetica-Bold').text(`Q: ${ans.prompt}`);
-      doc.fontSize(10).font('Helvetica').text(`Type: ${ans.type} | Max Marks: ${ans.marks}`);
-      doc.moveDown(0.5);
-      
-      doc.fontSize(12).font('Helvetica-Bold').text('Student Answer:');
-      doc.font('Helvetica').text(ans.answer_text || 'No answer provided');
-      doc.moveDown(0.5);
-
-      if (ans.correct_answer) {
-        doc.font('Helvetica-Bold').text('Correct Answer:');
-        doc.font('Helvetica').text(ans.correct_answer);
-        doc.moveDown(0.5);
-      }
-
-      const score = ans.teacher_score !== null ? Number(ans.teacher_score) : (ans.auto_score !== null ? Number(ans.auto_score) : 0);
-      totalMarks += Number(ans.marks);
-      earnedMarks += score;
-      
-      doc.font('Helvetica-Bold').text(`Score: ${score} / ${ans.marks}`);
-      if (ans.teacher_comment) {
-        doc.font('Helvetica').text(`Comment: ${ans.teacher_comment}`);
-      }
-      
-      doc.moveDown();
-      doc.moveTo(50, doc.y).lineTo(550, doc.y).stroke();
-      doc.moveDown();
-    }
-
-    doc.fontSize(16).font('Helvetica-Bold').text(`Total Score: ${earnedMarks} / ${totalMarks}`, { align: 'right' });
-
-    doc.end();
+    res.send(pdfBuffer);
 
   } catch (err) { next(err) }
 });

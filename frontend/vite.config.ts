@@ -376,16 +376,17 @@ function devMockApiPlugin(): Plugin {
   }
 }
 
-// https://vitejs.dev/config/
+// export default defineConfig({
+//   plugins: [react(), devMockApiPlugin()],
 export default defineConfig({
-  plugins: [react(), devMockApiPlugin()],
+  plugins: [react()],
   server: {
     port: 5173,
     proxy: {
       // When the real backend is running, admin/* and other unhandled API
       // calls fall through the mock middleware (via next()) and are proxied here.
       '/api': {
-        target: 'http://localhost:4000',
+        target: process.env.BACKEND_PROXY_URL || 'http://localhost:4000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },

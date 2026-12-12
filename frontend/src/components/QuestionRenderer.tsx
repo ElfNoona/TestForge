@@ -224,7 +224,7 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
       <div className="split-pane-right">
         <div className="pane-header">
           <div className="pane-tab active">
-            {showEditor ? fileTabLabel : 'Selection Area'}
+            {showEditor ? fileTabLabel : question.type === 'subjective' ? 'Essay Answer' : 'Selection Area'}
           </div>
         </div>
 
@@ -316,6 +316,31 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
                 />
               </div>
             )}
+          </div>
+        ) : question.type === 'subjective' ? (
+          <div style={{ padding: '2rem', flex: 1, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <span style={{ color: 'var(--color-muted)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, marginBottom: '0.25rem' }}>
+              Your Answer:
+            </span>
+            <textarea
+              value={answerValue}
+              onChange={(e) => onAnswerChange(question.id, e.target.value)}
+              placeholder="Type your answer here..."
+              spellCheck={false}
+              style={{
+                flex: 1,
+                width: '100%',
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 'var(--radius)',
+                padding: '1rem',
+                color: 'var(--color-text)',
+                fontFamily: 'inherit',
+                fontSize: '0.9rem',
+                lineHeight: 1.6,
+                resize: 'none',
+              }}
+            />
           </div>
         ) : (
           /* MCQ Selection Area */

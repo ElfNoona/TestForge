@@ -11,6 +11,7 @@ interface UseProctoringOptions {
 export function useProctoring({ sessionId, token, proctoringOrigin }: UseProctoringOptions) {
   const [status, setStatus] = useState<ProctoringStatus>(sessionId ? 'CONNECTING' : 'UNAVAILABLE')
   const [cameraActive, setCameraActive] = useState<boolean>(false)
+  const [cameraError, setCameraError] = useState<boolean>(false)
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'completed' | 'error'>('idle')
   const [stream, setStream] = useState<MediaStream | null>(null)
   
@@ -29,13 +30,18 @@ export function useProctoring({ sessionId, token, proctoringOrigin }: UseProctor
       onStatusChange: (s) => setStatus(s),
       onCameraStatusChange: (active) => {
         setCameraActive(active)
+        setCameraError(!active) // If it changes to false, that's an error
         setStream(managerRef.current?.getMediaStream() || null)
       },
       onUploadStatusChange: (upStatus) => setUploadStatus(upStatus)
     })
 
     managerRef.current = manager
-    manager.start()
+    manager.start().then((success) => {
+        if (success === false) {
+             setCameraError(true)
+        }
+    })
 
     return () => {
       manager.stop()
@@ -58,6 +64,7 @@ export function useProctoring({ sessionId, token, proctoringOrigin }: UseProctor
   return {
     status,
     cameraActive,
+    cameraError,
     uploadStatus,
     stream,
     sendEvent,

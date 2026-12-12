@@ -8,9 +8,9 @@ async function parseQuestionsWithAI(extractedText) {
 
   const genAI = new GoogleGenerativeAI(apiKey);
   
-  // Use gemini-flash-latest to automatically use the best available stable model
+  // Use gemini-3.7-flash instead of gemini-flash-latest which is throwing 503
   const model = genAI.getGenerativeModel({ 
-    model: 'gemini-flash-latest',
+    model: 'gemini-3.7-flash',
     generationConfig: {
       temperature: 0.1,
       responseMimeType: "application/json",
