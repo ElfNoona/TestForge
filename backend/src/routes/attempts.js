@@ -37,11 +37,20 @@ router.post('/start', async (req, res, next) => {
     if (!code) return res.status(400).json({ error: 'code is required' })
 
     // 1. Look up student by access_code in DB
-    const studentRes = await db.query('SELECT * FROM students WHERE access_code = $1', [code])
+    const studentRes = await db.query(
+      `SELECT s.*, q.status AS qs_status 
+       FROM students s 
+       LEFT JOIN question_sets q ON q.id = s.question_set_id 
+       WHERE s.access_code = $1`, [code]
+    )
     if (studentRes.rows.length === 0) {
       return res.status(403).json({ error: 'Invalid code or exam not available' })
     }
     const student = studentRes.rows[0]
+
+    if (student.qs_status === 'ended' || student.qs_status === 'archived') {
+      return res.status(403).json({ error: 'This exam has ended.' })
+    }
 
     // 2. Prevent duplicate attempts if one is already active
     const attemptRes = await db.query(

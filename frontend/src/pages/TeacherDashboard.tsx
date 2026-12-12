@@ -20,7 +20,7 @@ interface QuestionSet {
   id: string
   name: string
   version: number
-  status: 'draft' | 'published' | 'archived'
+  status: 'draft' | 'published' | 'ended' | 'archived'
   question_count: number
   created_at: string
   published_at: string | null
@@ -100,6 +100,12 @@ export default function TeacherDashboard() {
   const [uploadingSpreadsheet, setUploadingSpreadsheet] = useState(false)
   const [uploadStats, setUploadStats] = useState<{ total: number; inserted: number; failed: number } | null>(null)
   const [uploadError, setUploadError] = useState<string | null>(null)
+  
+  // Wipe Assessment Modal State
+  const [wipeModalSetId, setWipeModalSetId] = useState<string | null>(null)
+  const [wipeConfirmText, setWipeConfirmText] = useState('')
+  const [wipeConfirmCheckbox, setWipeConfirmCheckbox] = useState(false)
+  const [isWiping, setIsWiping] = useState(false)
 
   const isMockMode = teacherToken === 'mock-teacher-token'
 
@@ -185,6 +191,86 @@ export default function TeacherDashboard() {
       setError(err.message)
     } finally {
       setPublishingId(null)
+    }
+  }
+
+  async function handleEndExam(setId: string) {
+    if (!teacherToken) return
+    if (!window.confirm('Are you sure you want to end this exam? New students will not be able to join.')) return;
+    setPublishingId(setId)
+    try {
+      const res = await fetch(`${BASE_URL}/admin/question-sets/${setId}/end`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${teacherToken}` }
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `Failed (${res.status})`)
+      }
+      await fetchQuestionSets()
+    } catch (err: any) {
+      setError(err.message)
+    } finally {
+      setPublishingId(null)
+    }
+  }
+
+  async function handleWipeAssessment(setId: string) {
+    setWipeModalSetId(setId);
+    setWipeConfirmText('');
+    setWipeConfirmCheckbox(false);
+  }
+
+  async function executeWipeAssessment() {
+    if (!teacherToken || !wipeModalSetId) return;
+    setIsWiping(true);
+    try {
+      const res = await fetch(`${BASE_URL}/admin/question-sets/${wipeModalSetId}/reset`, {
+        method: 'POST',
+        headers: { 
+          'Authorization': `Bearer ${teacherToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ confirmation: 'RESET' })
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `Failed (${res.status})`)
+      }
+      setWipeModalSetId(null);
+      alert('Assessment successfully wiped from the system.');
+      await fetchQuestionSets();
+      if (selectedSetId === wipeModalSetId) {
+        setSelectedSetId(null);
+        setCandidates([]);
+      }
+    } catch (err: any) {
+      alert(`Failed to wipe assessment: ${err.message}`)
+    } finally {
+      setIsWiping(false);
+    }
+  }
+
+  async function handleDeleteSet(setId: string) {
+    if (!teacherToken) return
+    if (!window.confirm("Are you sure you want to delete this question set? This action cannot be undone.")) return;
+    
+    try {
+      const res = await fetch(`${BASE_URL}/admin/question-sets/${setId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${teacherToken}` }
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || `Failed (${res.status})`)
+      }
+      setQuestionSets(sets => sets.filter(s => s.id !== setId))
+      if (selectedSetId === setId) {
+        setSelectedSetId(null)
+        setCandidates([])
+      }
+    } catch (err: any) {
+      alert(`Failed to delete set: ${err.message}`)
     }
   }
 
@@ -559,20 +645,32 @@ export default function TeacherDashboard() {
 
                             {/* Action Review Button */}
                             <td style={{ padding: '0.9rem 1rem', textAlign: 'right' }}>
-                              {c.proctoringSessionId ? (
-                                <button
-                                  className="btn-ghost"
-                                  style={{ fontSize: '0.7rem', padding: '0.3rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-                                  onClick={() => navigate(`/teacher/session/${c.proctoringSessionId}`)}
-                                >
-                                  Review session
-                                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                    <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
-                                  </svg>
-                                </button>
-                              ) : (
-                                <span style={{ fontSize: '0.75rem', color: 'var(--color-disabled)' }}>—</span>
-                              )}
+                              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', alignItems: 'center' }}>
+                                {c.attemptStatus === 'submitted' && c.attemptId && (
+                                  <button
+                                    className="btn-ghost"
+                                    onClick={() => window.open(`${BASE_URL}/admin/attempts/${c.attemptId}/pdf?token=${teacherToken}`, '_blank')}
+                                    style={{ fontSize: '0.7rem', padding: '0.3rem 0.6rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                    title="Download Submission PDF"
+                                  >
+                                    📄 PDF
+                                  </button>
+                                )}
+                                {c.proctoringSessionId ? (
+                                  <button
+                                    className="btn-ghost"
+                                    style={{ fontSize: '0.7rem', padding: '0.3rem 0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                    onClick={() => navigate(`/teacher/session/${c.proctoringSessionId}`)}
+                                  >
+                                    Review session
+                                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                      <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
+                                    </svg>
+                                  </button>
+                                ) : (
+                                  <span style={{ fontSize: '0.75rem', color: 'var(--color-disabled)' }}>—</span>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         )
@@ -698,27 +796,76 @@ export default function TeacherDashboard() {
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '0.85rem' }}>
-                        <code style={{ fontSize: '0.68rem', color: 'var(--color-faint)', fontFamily: 'var(--font-mono)' }}>
-                          ID: {qs.id.slice(0, 8)}…
+                        <code 
+                          style={{ fontSize: '0.68rem', color: 'var(--color-faint)', fontFamily: 'var(--font-mono)', cursor: 'pointer' }}
+                          onClick={() => {
+                            navigator.clipboard.writeText(qs.id).then(() => alert('Copied full ID to clipboard!'));
+                          }}
+                          title="Click to copy full ID"
+                        >
+                          ID: {qs.id.slice(0, 8)}… 📋
                         </code>
                         
                         {qs.status === 'draft' ? (
+                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                            <button
+                              className="btn-ghost"
+                              onClick={() => handleDeleteSet(qs.id)}
+                              style={{ fontSize: '0.72rem', padding: '0.35rem 0.6rem', color: 'var(--color-danger)' }}
+                              title="Delete Draft Set"
+                            >
+                              🗑
+                            </button>
+                            <button
+                              className="btn-primary"
+                              onClick={() => handlePublish(qs.id)}
+                              disabled={publishingId === qs.id}
+                              style={{ fontSize: '0.72rem', padding: '0.35rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                            >
+                              {publishingId === qs.id && <span className="spinner" style={{ width: 10, height: 10, color: 'var(--color-bg-deep)' }} />}
+                              Publish Set
+                            </button>
+                          </div>
+                        ) : qs.status === 'published' ? (
                           <button
-                            className="btn-primary"
-                            onClick={() => handlePublish(qs.id)}
+                            className="btn-ghost"
+                            onClick={() => handleEndExam(qs.id)}
                             disabled={publishingId === qs.id}
-                            style={{ fontSize: '0.72rem', padding: '0.35rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+                            style={{ fontSize: '0.72rem', padding: '0.35rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem', color: 'var(--color-danger)', border: '1px solid rgba(209,69,56,0.3)' }}
                           >
-                            {publishingId === qs.id && <span className="spinner" style={{ width: 10, height: 10, color: 'var(--color-bg-deep)' }} />}
-                            Publish Set
+                            {publishingId === qs.id ? <span className="spinner" style={{ width: 10, height: 10 }} /> : 
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                            </svg>}
+                            End Exam
                           </button>
                         ) : (
-                          <span style={{ fontSize: '0.72rem', color: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: '0.2rem', fontWeight: 500 }}>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                              <polyline points="20 6 9 17 4 12" />
-                            </svg>
-                            Active sitting
-                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span style={{ fontSize: '0.72rem', color: 'var(--color-faint)', display: 'flex', alignItems: 'center', gap: '0.2rem', fontWeight: 500 }}>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                              </svg>
+                              Ended
+                            </span>
+                            <button
+                              className="btn-ghost"
+                              onClick={() => window.open(`${BASE_URL}/admin/question-sets/${qs.id}/export/archive?token=${teacherToken}`, '_blank')}
+                              style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', border: '1px solid var(--color-border)' }}
+                              title="Download complete ZIP archive containing JSON, submissions, and proctoring evidence"
+                            >
+                              📦 Archive
+                            </button>
+                            {qs.export_status === 'COMPLETE' && (
+                              <button
+                                className="btn-primary"
+                                onClick={() => handleWipeAssessment(qs.id)}
+                                style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', background: 'var(--color-danger)', border: 'none', color: '#fff' }}
+                                title="Safely destroy all assessment data now that export is complete"
+                              >
+                                🗑 Wipe
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -750,6 +897,65 @@ export default function TeacherDashboard() {
           )}
         </main>
       </div>
+      {/* Wipe Assessment Modal */}
+      {wipeModalSetId && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+        }}>
+          <div style={{ background: 'var(--color-bg)', padding: '2rem', borderRadius: 'var(--radius)', width: '90%', maxWidth: '400px' }}>
+            <h3 style={{ marginTop: 0, color: 'var(--color-danger)' }}>⚠ CRITICAL WARNING</h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
+              Are you absolutely sure you want to wipe this assessment? This will <strong>permanently delete</strong> all student submissions, proctoring media, and the exam definition from the system. This cannot be undone.
+            </p>
+            <p style={{ fontSize: '0.85rem', color: 'var(--color-danger)', fontWeight: 600 }}>
+              Only proceed if you have verified the exported archive.
+            </p>
+            
+            <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <label style={{ fontSize: '0.8rem', display: 'flex', alignItems: 'flex-start', gap: '0.5rem', cursor: 'pointer' }}>
+                <input 
+                  type="checkbox" 
+                  checked={wipeConfirmCheckbox} 
+                  onChange={e => setWipeConfirmCheckbox(e.target.checked)} 
+                  style={{ marginTop: '0.15rem' }}
+                />
+                <span style={{ color: 'var(--color-text)' }}>I understand that this action is irreversible and all physical media and DB records will be destroyed.</span>
+              </label>
+
+              <label style={{ fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', color: 'var(--color-text)' }}>
+                Type <strong>RESET</strong> to confirm:
+                <input 
+                  type="text" 
+                  value={wipeConfirmText} 
+                  onChange={e => setWipeConfirmText(e.target.value)} 
+                  placeholder="RESET"
+                  style={{ padding: '0.5rem', background: 'var(--color-surface)', border: '1px solid var(--color-border)', color: 'var(--color-text)', borderRadius: 'var(--radius-sm)' }}
+                />
+              </label>
+            </div>
+
+            <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+              <button 
+                className="btn-ghost" 
+                onClick={() => setWipeModalSetId(null)}
+                disabled={isWiping}
+              >
+                Cancel
+              </button>
+              <button 
+                className="btn-primary" 
+                onClick={executeWipeAssessment}
+                disabled={!wipeConfirmCheckbox || wipeConfirmText !== 'RESET' || isWiping}
+                style={{ background: 'var(--color-danger)', borderColor: 'var(--color-danger)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+              >
+                {isWiping ? <span className="spinner" style={{ width: 14, height: 14 }} /> : null}
+                Permanently Wipe
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

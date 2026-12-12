@@ -69,6 +69,7 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
   const [serverErrors, setServerErrors] = useState<string[] | null>(null)
   const [activeTemplate, setActiveTemplate] = useState<QuestionType | null>(null)
   const [isCreatingSet, setIsCreatingSet] = useState(false)
+  const [isParsingAi, setIsParsingAi] = useState(false)
 
   // ── Step 1: Create question set ───────────────────────────────────────────
   async function handleCreateSet() {
@@ -180,14 +181,43 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
     }
   }
 
-  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      setJsonText(ev.target?.result as string || '')
+    const ext = file.name.split('.').pop()?.toLowerCase()
+    
+    if (ext === 'json') {
+      const reader = new FileReader()
+      reader.onload = (ev) => {
+        setJsonText(ev.target?.result as string || '')
+      }
+      reader.readAsText(file)
+    } else if (ext === 'pdf' || ext === 'docx') {
+      setIsParsingAi(true)
+      setParseError(null)
+      const formData = new FormData()
+      formData.append('file', file)
+
+      try {
+        const res = await fetch(`${BASE_URL}/admin/parse-document`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: formData
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          throw new Error(data.error || `Server error ${res.status}`)
+        }
+        setJsonText(JSON.stringify(data.questions, null, 2))
+      } catch (err: any) {
+        setParseError(`AI Parsing failed: ${err.message}`)
+      } finally {
+        setIsParsingAi(false)
+        if (e.target) e.target.value = '' // Reset input
+      }
+    } else {
+      setParseError('Unsupported file type.')
     }
-    reader.readAsText(file)
   }
 
   function insertTemplate(type: QuestionType) {
@@ -310,21 +340,27 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
             <label style={{ fontSize: '0.78rem', color: 'var(--color-muted)', display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
               <input
                 type="file"
-                accept=".json"
+                accept=".json,.docx,.pdf"
                 style={{ display: 'none' }}
                 onChange={handleFileUpload}
-                disabled={step === 'done'}
+                disabled={step === 'done' || isParsingAi}
               />
               <span className="btn-ghost" style={{ fontSize: '0.72rem', padding: '0.3rem 0.75rem', pointerEvents: 'none' }}>
                 📁 Load from file
               </span>
-              <span style={{ fontSize: '0.72rem', color: 'var(--color-faint)' }}>(.json)</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--color-faint)' }}>(.json, .docx, .pdf)</span>
             </label>
+
+            {isParsingAi && (
+              <div style={{ padding: '0.5rem', color: 'var(--color-accent)', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <span className="spinner" style={{ width: 14, height: 14, borderRightColor: 'var(--color-accent)' }} /> Extracting questions with AI...
+              </div>
+            )}
 
             <textarea
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
-              disabled={step === 'done' || step === 'uploading'}
+              disabled={step === 'done' || step === 'uploading' || isParsingAi}
               rows={16}
               spellCheck={false}
               placeholder={'[\n  {\n    "type": "mcq",\n    "prompt": "...",\n    "options": ["A", "B", "C", "D"],\n    "correct_answer": "B",\n    "marks": 2\n  }\n]'}

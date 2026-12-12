@@ -1,0 +1,167 @@
+[
+  {
+    "type": "mcq",
+    "prompt": "Which of the following statements is TRUE?",
+    "marks": 1,
+    "options": [
+      "A) After the first assignment, the clusters are: C1 = {(1, 1), (1, 2)} C2 = {(3, 3), (4, 5), (5, 5), (6, 4)} The updated centroids are: C1 = (1, 1.5), C2 = (4.5, 4.25) The assignments remain unchanged in the next iteration, so the algorithm converges. K-Means is an unsupervised algorithm, and the objective is to minimize WCSS. Increasing K cannot increase WCSS, and the Elbow Method can be used to select an appropriate K.",
+      "B) After the first assignment, all points are assigned to the nearest centroid, but the centroid update uses the median of the points. Therefore, the new centroids are: C1 = (1, 1), C2 = (5, 5) K-Means maximizes WCSS, and increasing K increases WCSS.",
+      "C) K-Means requires class labels before clustering. The centroids are updated using the farthest point in each cluster. Increasing K always decreases the Silhouette Score, and the algorithm stops only when accuracy reaches 100%.",
+      "D) The initial centroids do not affect K-Means. K-Means++ randomly selects all centroids without considering their distance from existing centroids. WCSS alone always determines the best possible K, so the Elbow Method is unnecessary."
+    ],
+    "starter_code": "A"
+  },
+  {
+    "type": "mcq",
+    "prompt": "A KNN classifier is used to classify a customer into either Class A or Class B based on two features: Age and Income. The training data is:\n\n| Customer | Age | Income | Class |\n|---|---|---|---|\n| P1 | 20 | 20,000 | A |\n| P2 | 22 | 25,000 | A |\n| P3 | 24 | 30,000 | A |\n| P4 | 40 | 80,000 | B |\n| P5 | 42 | 85,000 | B |\n| P6 | 45 | 90,000 | B |\n\nA new customer has: Q = (25, ₹32,000)\nSuppose we use Euclidean-distance KNN with k = 3. Which of the following statements is MOST CORRECT?",
+    "marks": 1,
+    "options": [
+      "A) Without feature scaling, Income will dominate the Euclidean distance because its numerical scale is much larger than Age. After proper normalization, Age and Income can contribute more comparably to the distance. For k = 3, the nearest neighbors will determine the prediction by majority voting. Increasing k generally makes the decision boundary smoother and reduces sensitivity to noise, although excessively large k can cause underfitting. KNN is called a lazy learner because it performs little model-building during training and does most of its computation during prediction.",
+      "B) Without feature scaling, Age will dominate the distance because it is the most important feature. Increasing k always causes overfitting, while k = 1 always gives the best generalization. KNN also creates a trained parametric model during training, so prediction is computationally cheap even for millions of training samples.",
+      "C) Feature scaling is unnecessary for KNN because Euclidean distance automatically gives equal importance to all features regardless of their numerical ranges. Increasing k makes the decision boundary more complex and increases the effect of noisy points. KNN performs particularly well in very high-dimensional datasets because additional features always provide more useful information.",
+      "D) KNN requires gradient descent during training to learn the optimal weights of each feature. Therefore, increasing the training dataset mainly increases training time rather than prediction time. Weighted KNN gives smaller weights to closer neighbors because farther neighbors provide more general information."
+    ],
+    "starter_code": "A"
+  },
+  {
+    "type": "mcq",
+    "prompt": "A fraud detection dataset contains 98,000 legitimate and 2,000 fraudulent transactions. A model predicts every transaction as legitimate and achieves 98% accuracy. What is the main issue with this result?",
+    "marks": 1,
+    "options": [
+      "A) The model has overfitted because the dataset is too large",
+      "B) Accuracy is misleading because the minority class is being ignored",
+      "C) Precision must necessarily be 98%",
+      "D) The dataset cannot be used for classification"
+    ],
+    "starter_code": "B"
+  },
+  {
+    "type": "mcq",
+    "prompt": "In a confusion matrix for spam detection, a model predicts an email as spam, but the email is actually not spam. Which type of result is this?",
+    "marks": 1,
+    "options": [
+      "A) True Positive",
+      "B) True Negative",
+      "C) False Positive",
+      "D) False Negative"
+    ],
+    "starter_code": "C"
+  },
+  {
+    "type": "mcq",
+    "prompt": "What will be the output of the following Python code snippet?\n\n```python\nlist(map(lambda a, b: a * b, [1, 2, 3, 4], [2, 3]))\n```",
+    "marks": 1,
+    "options": [
+      "A. [2, 6, 9, 4]",
+      "B. [2, 6]",
+      "C. It raises a ValueError due to the mismatched lengths.",
+      "D. [2, 6, 3, 4]"
+    ],
+    "starter_code": "B"
+  },
+  {
+    "type": "mcq",
+    "prompt": "In binary classification, which of the following represents the possible output classes?",
+    "marks": 1,
+    "options": [
+      "A. 0 and 1",
+      "B. 1 and 2",
+      "C. Any continuous value",
+      "D. Only values between 0 and 1"
+    ],
+    "starter_code": "A"
+  },
+  {
+    "type": "mcq",
+    "prompt": "What is the main purpose of the sigmoid function in Logistic Regression?",
+    "marks": 1,
+    "options": [
+      "A. To calculate accuracy",
+      "B. To convert the weighted sum into a value between 0 and 1",
+      "C. To create the confusion matrix",
+      "D. To split the dataset into training and testing data"
+    ],
+    "starter_code": "B"
+  },
+  {
+    "type": "mcq",
+    "prompt": "Which of the following real-world examples best illustrates the concept of Boosting",
+    "marks": 1,
+    "options": [
+      "A. A hospital asking 10 independent doctors to each diagnose the same patient and taking a majority vote",
+      "B. A study group that reviews last year's practice paper answers without identifying weak topics",
+      "C. A study group that identifies weak topics after each mock test and focuses the next session on those weak spots",
+      "D. A tailor making the same shirt size for every customer"
+    ],
+    "starter_code": "C"
+  },
+  {
+    "type": "mcq",
+    "prompt": "Consider the following code:\n\n```python\narr = [10, 20, 30, 40, 50, 60, 70]\nresult = arr[1:6:2][::-1]\n```\n\nWhat will be the value of result?",
+    "marks": 1,
+    "options": [
+      "A. [60, 40, 20]",
+      "B. [50, 30, 10]",
+      "C. [20, 40, 60]",
+      "D. [60, 50, 40]"
+    ],
+    "starter_code": "A"
+  },
+  {
+    "type": "mcq",
+    "prompt": "In a Simple Linear Regression model y = β₀ + β₁x, what does the coefficient β₁ represent?",
+    "marks": 1,
+    "options": [
+      "A) The predicted value of y when x = 0",
+      "B) The average change in y for a one-unit increase in x",
+      "C) The correlation coefficient between x and y",
+      "D) The total variance explained by the model"
+    ],
+    "starter_code": "B"
+  },
+  {
+    "type": "subjective",
+    "prompt": "Answer the following:\n\n(a) A numerical feature X contains missing values. Write the Python statement to replace the missing values with the median of the feature. Mention one situation where median imputation may be preferred. [0.5]\n\n(b) A dataset contains features with very different scales, such as Age and Annual Income. Why can this affect the performance of some machine learning algorithms, and what preprocessing technique can be used to address this problem? [0.5]\n\n(c) For the dataset 4, 7, 8, 12, 17, 19, 25:\n1. Calculate Q1, Q2 and Q3.\n2. Calculate the IQR.\n3. Determine the lower and upper boundaries for detecting outliers.\n4. State whether the dataset contains any outliers. [1]",
+    "marks": 2
+  },
+  {
+    "type": "subjective",
+    "prompt": "A Logistic Regression model gives a probability of 0.82 for a student passing an examination. If the classification threshold is 0.5, what will be the predicted class? Explain your answer briefly.",
+    "marks": 2
+  },
+  {
+    "type": "subjective",
+    "prompt": "Consider the following Python code:\n\n```python\nfrom sklearn.linear_model import LogisticRegression\nmodel = LogisticRegression()\nmodel.fit(X_train, y_train)\ny_pred = model.predict(X_test)\n```\n\nWhat does model.fit() do, and what is the purpose of model.predict()?",
+    "marks": 2
+  },
+  {
+    "type": "subjective",
+    "prompt": "In KNN, increasing the value of K generally makes the decision boundary smoother. Explain why a very small K can lead to overfitting while a very large K can lead to underfitting.",
+    "marks": 2
+  },
+  {
+    "type": "subjective",
+    "prompt": "Differentiate between Bagging, Boosting, and Stacking.",
+    "marks": 2
+  },
+  {
+    "type": "subjective",
+    "prompt": "Scenario: You are given a raw experimental dataset of 1,000 trial runs for the new KRS Spider-Bot. The features in the raw logs are:\n- Web_Fluid_Viscosity (Numerical continuous): Nominally ranges from 10 to 100 units, but contains 50 missing values (NULLs) and a few glitched sensor readings of 9999 units.\n- Armor_Material_Type (Categorical): Contains values \"Premium Carbon Fiber\", \"Reinforced Titanium\", or \"Standard Polymer\" (no rank or hierarchy among them), with 30 missing values.\n- Core_Power_Output (Numerical): Measures raw power continuously between 10,000 and 150,000 Watts.\n\nDesign an end-to-end data preprocessing and modeling pipeline for this dataset using plain logical reasoning (no code). In a single cohesive response, explain the sequential steps your pipeline must take from raw data to the final model. Specify the exact methods or tools you will use at each step, justify why your choices are correct for these specific features, and explain how your choice of modeling algorithm will change depending on whether you are predicting a continuous Efficiency Score (0.0 to 100.0) or a discrete Deployment Status (Approved/Rejected). Explain the role of each method or tool you used and how it works on the data provided.",
+    "marks": 15
+  },
+  {
+    "type": "subjective",
+    "prompt": "A Logistic Regression model is used to classify credit card transactions as Genuine (0) or Fraudulent (1). For a particular transaction, the model produces a weighted sum of: z = 2. The sigmoid function is given by: σ(z) = 1 / (1 + e^(-z)).\n\nAnswer the following:\n1. Calculate the probability produced by the Logistic Regression model.\n2. Using a classification threshold of 0.5, determine the predicted class.\n3. Explain why the sigmoid function is used in Logistic Regression.\n4. Briefly explain the difference between Precision and Recall in the context of fraud detection.",
+    "marks": 7
+  },
+  {
+    "type": "subjective",
+    "prompt": "Case Study: Detecting Hidden User Behaviour on a Social Media Platform\n\nA social media platform has collected behavioural data from 12,000 users, but the users have no predefined labels. For each user, the platform records:\n- Average daily time spent on the platform\n- Number of posts/reels watched per day\n- Number of posts/reels shared per day\n- Number of unique accounts interacted with\n- Average session duration\n\nThe company wants to discover hidden user behaviour patterns so that it can improve content recommendation, user engagement, and detection of unusual activity.\n\nAs the ML engineer, design and justify an unsupervised learning approach for this problem. Your response must critically evaluate the problem rather than simply applying an algorithm. Discuss how you would determine whether meaningful clusters exist in the data, whether K-Means would be an appropriate choice, how you would select a suitable value of K, and how techniques such as K-Means++ initialization, WCSS/Elbow Method, and Silhouette Score could support your decision. Explain what you would expect the resulting clusters to represent in the real-world context. However, the company discovers that some users have extremely unusual behaviour—for example, automated accounts generating thousands of interactions per day. Explain how your approach would change if detecting such anomalous users were also an objective. Compare K-Means with at least two other unsupervised algorithms such as DBSCAN, OPTICS, Agglomerative Clustering, Spectral Clustering, or Gaussian Mixture Models, and justify which algorithm or combination of algorithms you would ultimately recommend. Finally, discuss one situation in this case where blindly trusting the clusters could lead to a wrong business decision, and explain how you would identify or reduce that risk. (Justify your choice briefly. Detailed explanations are not required; support each answer with a clear justification in 1–2 sentences.)",
+    "marks": 15
+  },
+  {
+    "type": "subjective",
+    "prompt": "Write a short description of a machine learning project you'd like to create. Include:\n● Why this project matters to you\n● What data it will use\n● What makes it unique?\nYou can draw a flowchart to represent the steps involved.",
+    "marks": 0
+  }
+]

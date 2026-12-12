@@ -9,6 +9,7 @@ const eventRouter = require('./routes/event')
 const incidentRouter = require('./routes/incident')
 const uploadRouter = require('./routes/upload')
 const mediaRouter = require('./routes/media')
+const internalRouter = require('./routes/internal')
 const errorHandler = require('./middleware/error-handler')
 
 const app = express()
@@ -26,6 +27,7 @@ app.use(eventRouter)
 app.use(incidentRouter)
 app.use(uploadRouter)
 app.use(mediaRouter)
+app.use(internalRouter)
 
 // Global error handler
 app.use(errorHandler)
