@@ -234,7 +234,11 @@ export default function LoginPage() {
               </svg>
               <div>
                 {isTeacherMode ? (
-                  <span>Administrative login requires a teacher access code (e.g. <code>TEACHER-2026</code> in dev).</span>
+                  <span>
+                    Administrative login requires a teacher access code
+                    {import.meta.env.DEV && <> (e.g. <code>TEACHER-2026</code> in dev)</>}
+                    .
+                  </span>
                 ) : (
                   <span>Codes follow the format <code>XXXX-XXXX</code>. Contact your coordinator if you haven't received yours.</span>
                 )}
