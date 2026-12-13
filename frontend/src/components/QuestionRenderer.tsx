@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Editor, { useMonaco } from '@monaco-editor/react'
+import { Group as Group, Panel, Separator as Separator } from 'react-resizable-panels'
 import { useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { api, type Question } from '../utils/api'
@@ -8,6 +9,7 @@ interface Props {
   question: Question | undefined
   answerValue: string
   onAnswerChange: (questionId: string, answer: string) => void
+  footerNode?: React.ReactNode
 }
 
 function useDartLanguage(monaco: ReturnType<typeof useMonaco>) {
@@ -89,7 +91,7 @@ function useDartLanguage(monaco: ReturnType<typeof useMonaco>) {
   }, [monaco])
 }
 
-export default function QuestionRenderer({ question, answerValue, onAnswerChange }: Props) {
+export default function QuestionRenderer({ question, answerValue, onAnswerChange, footerNode }: Props) {
   const monaco = useMonaco()
   useDartLanguage(monaco)
 
@@ -171,12 +173,12 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
 
   // Map file extension labels based on question type
   const fileTabLabel = question.type === 'coding' ? 'main.dart' :
-                       question.type === 'debug' ? 'debug_test.dart' : 'prediction_test.dart'
+                       question.type === 'debug' ? 'debug' : 'prediction_test.dart'
 
   return (
-    <div className="split-pane-container">
+    <Group orientation="horizontal" id="ide-layout-v2" className="split-pane-container">
       {/* ── Left Pane: Question Description ── */}
-      <div className="split-pane-left" style={{ position: 'relative', overflow: 'hidden', padding: 0 }}>
+      <Panel minSize={20} defaultSize={45} className="split-pane-left" style={{ position: 'relative', overflow: 'hidden', padding: 0 }}>
         {/* Pinned high-tech background watermark */}
         <div style={{ position: 'absolute', bottom: -20, left: -20, width: 240, height: 240, pointerEvents: 'none', opacity: 0.08, zIndex: 0 }}>
           <svg width="100%" height="100%" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -202,11 +204,11 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
           </svg>
         </div>
 
+        <div className="pane-header" style={{ flexShrink: 0, zIndex: 2, background: 'var(--color-bg-deep)', borderBottom: '1px solid var(--color-border)' }}>
+          <div className="pane-tab active">Description</div>
+        </div>
         {/* Scrollable description content */}
-        <div style={{ height: '100%', overflowY: 'auto', padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem', position: 'relative', zIndex: 1 }}>
-          <div className="pane-header" style={{ margin: '-1.5rem -1.5rem 0 -1.5rem', flexShrink: 0 }}>
-            <div className="pane-tab active">Description</div>
-          </div>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem', position: 'relative', zIndex: 1 }}>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
             <span className="badge badge-accent" style={{ fontSize: '0.68rem' }}>
@@ -215,13 +217,18 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
           </div>
 
           <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8, color: 'var(--color-text)' }}>
-            {question.prompt}
+            {(question.type === 'debug' || question.type === 'coding') 
+              ? question.prompt.replace(/```[\s\S]*?(?:```|$)/g, '').trim()
+              : question.prompt}
           </p>
         </div>
-      </div>
+        {footerNode}
+      </Panel>
+
+      <Separator className="resize-handle-horizontal" />
 
       {/* ── Right Pane: Code Editor or Interactive Inputs ── */}
-      <div className="split-pane-right">
+      <Panel minSize={20} defaultSize={55} className="split-pane-right">
         <div className="pane-header">
           <div className="pane-tab active">
             {showEditor ? fileTabLabel : (question.type === 'subjective' || question.type === 'output-prediction') ? 'Predicted Output' : 'Selection Area'}
@@ -229,12 +236,12 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
         </div>
 
         {showEditor ? (
-          <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-            <div style={{ flex: 1, position: 'relative' }}>
+          <Group orientation="vertical" id="ide-editor-vertical-v2" style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+            <Panel minSize={20} defaultSize={70} style={{ position: 'relative' }}>
               <Editor
                 height="100%"
                 language="dart"
-                theme="krs-dark"
+                theme="vs-dark"
                 defaultValue={question.starterCode ?? '// Write your Dart code here\n'}
                 value={question.type !== 'output-prediction' ? (answerValue || question.starterCode || '') : undefined}
                 options={{
@@ -256,39 +263,33 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
                   }
                 }}
               />
-            </div>
+            </Panel>
 
-            {/* Bottom status/logs panel on the right pane */}
-            <div className="pane-status-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                <button className="btn-primary" onClick={handleRunCode} disabled={runState === 'running'} style={{ padding: '0.3rem 0.8rem', fontSize: '0.75rem' }}>
-                  {runState === 'running' ? 'Running...' : 'Run / Test Code'}
-                </button>
-                {runState === 'error' && <span style={{ color: 'var(--color-danger)', fontSize: '0.8rem' }}>{runError || 'Execution Failed'}</span>}
-                {runState === 'completed' && <span style={{ color: 'var(--color-success)', fontSize: '0.8rem' }}>Execution Complete</span>}
-              </div>
-              <div className="proctoring-badge">
-                <span className="dot" />
-                Proctoring Active
-              </div>
-            </div>
+            <Separator className="resize-handle-vertical" />
 
-            {/* Run Results Display (Terminal Window) */}
-            <div style={{
-              borderTop: '1px solid var(--color-border)',
-              background: 'var(--color-surface)',
-              padding: '1.25rem',
-              flexShrink: 0,
-            }}>
-              <div style={{ fontWeight: 600, fontSize: '0.75rem', color: 'var(--color-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                OUTPUT:
+            <Panel minSize={15} defaultSize={30} style={{ display: 'flex', flexDirection: 'column', background: 'var(--color-surface)', borderTop: '1px solid var(--color-border)' }}>
+              {/* Bottom status/logs panel on the right pane */}
+              <div className="pane-status-footer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem 1.25rem', flexShrink: 0, borderBottom: '1px solid var(--color-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <button className="btn-primary" onClick={handleRunCode} disabled={runState === 'running'} style={{ padding: '0.3rem 0.8rem', fontSize: '0.75rem' }}>
+                    {runState === 'running' ? 'Running...' : 'Run / Test Code'}
+                  </button>
+                  {runState === 'error' && <span style={{ color: 'var(--color-danger)', fontSize: '0.8rem' }}>{runError || 'Execution Failed'}</span>}
+                  {runState === 'completed' && <span style={{ color: 'var(--color-success)', fontSize: '0.8rem' }}>Execution Complete</span>}
+                </div>
               </div>
-              <div style={{
-                width: '100%', minHeight: '80px', maxHeight: '150px', padding: '0.75rem', background: 'var(--color-bg)',
-                border: '1px solid var(--color-border)', borderRadius: '4px', color: 'var(--color-text)',
-                fontFamily: 'var(--font-mono)', fontSize: '0.9rem', overflowY: 'auto', whiteSpace: 'pre-wrap'
-              }}>
-                {!runResults && <span style={{ color: 'var(--color-muted)' }}>Run code to see output...</span>}
+
+              {/* Run Results Display (Terminal Window) */}
+              <div style={{ padding: '1rem', flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.75rem', color: 'var(--color-muted)', marginBottom: '0.5rem', textTransform: 'uppercase', letterSpacing: '0.04em', flexShrink: 0 }}>
+                  OUTPUT:
+                </div>
+                <div style={{
+                  width: '100%', flex: 1, padding: '0.75rem', background: 'var(--color-bg)',
+                  border: '1px solid var(--color-border)', borderRadius: '4px', color: 'var(--color-text)',
+                  fontFamily: 'var(--font-mono)', fontSize: '0.9rem', overflowY: 'auto', whiteSpace: 'pre-wrap'
+                }}>
+                  {!runResults && <span style={{ color: 'var(--color-muted)' }}>Run code to see output...</span>}
                 {runResults && runResults.map((res: any, idx: number) => (
                   <div key={idx} style={{ marginBottom: idx < runResults.length - 1 ? '1rem' : '0' }}>
                     {res.stdout && <div style={{ color: 'var(--color-text)' }}>{res.stdout}</div>}
@@ -301,7 +302,8 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
                 ))}
               </div>
             </div>
-          </div>
+            </Panel>
+          </Group>
         ) : (question.type === 'subjective' || question.type === 'output-prediction') ? (
           <div style={{ padding: '2rem', flex: 1, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             <span style={{ color: 'var(--color-muted)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, marginBottom: '0.25rem' }}>
@@ -370,7 +372,7 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
             })}
           </div>
         )}
-      </div>
-    </div>
+      </Panel>
+    </Group>
   )
 }

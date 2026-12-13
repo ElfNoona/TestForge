@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import KrsLogo from './KrsLogo'
 import { BASE_URL } from '../utils/api'
+import { detectBlockedCamera } from '../utils/cameraCheck'
 interface SystemCheckProps {
   attemptId: string
   token: string
@@ -125,7 +126,7 @@ export default function SystemCheck({ attemptId, token, proctoringOrigin: _proct
       // Non-blocking — websocket degraded mode is supported
     }
 
-    // 5. Camera Stream Permission
+    // 5. Camera Stream Permission & Blackout Check
     updateCheckStatus('camera', 'checking')
     try {
       const mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -133,9 +134,31 @@ export default function SystemCheck({ attemptId, token, proctoringOrigin: _proct
         audio: false
       })
       setStream(mediaStream)
+      
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream
+        
+        // Wait for the video to actually start rendering frames
+        await new Promise<void>((resolve) => {
+          if (videoRef.current!.readyState >= 2) {
+            resolve()
+          } else {
+            videoRef.current!.onloadeddata = () => resolve()
+          }
+        })
+
+        // Wait an additional 1.5 seconds to let the camera exposure adjust
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+
+        const blockCheck = await detectBlockedCamera(videoRef.current)
+        if (blockCheck.blocked) {
+          mediaStream.getTracks().forEach(t => t.stop())
+          setStream(null)
+          updateCheckStatus('camera', 'failed', blockCheck.reason || 'Camera blocked.')
+          return
+        }
       }
+      
       updateCheckStatus('camera', 'passed')
     } catch (err: any) {
       updateCheckStatus('camera', 'failed', 'Webcam permission denied or camera not found.')

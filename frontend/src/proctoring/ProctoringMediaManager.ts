@@ -1,3 +1,4 @@
+import { detectBlockedCamera } from '../utils/cameraCheck'
 
 export class ProctoringMediaManager {
   private sessionId: string
@@ -8,6 +9,7 @@ export class ProctoringMediaManager {
   private canvasElement: HTMLCanvasElement | null = null
   
   private snapshotIntervalId: ReturnType<typeof setInterval> | null = null
+  private shutterCheckIntervalId: ReturnType<typeof setInterval> | null = null
   private lastCaptureTime: number = 0
   private captureCooldownMs: number = 5000 // 5 seconds cooldown
   private snapshotIntervalMs: number = parseInt(import.meta.env.VITE_MEDIA_SNAPSHOT_INTERVAL_SECONDS || '30', 10) * 1000
@@ -87,12 +89,30 @@ export class ProctoringMediaManager {
     this.snapshotIntervalId = setInterval(() => {
       this.captureSnapshot('WEBCAM_SNAPSHOT')
     }, this.snapshotIntervalMs)
+
+    // Start 5-second continuous shutter check
+    this.shutterCheckIntervalId = setInterval(async () => {
+      if (this.videoElement) {
+        const blockCheck = await detectBlockedCamera(this.videoElement)
+        if (blockCheck.blocked) {
+          console.warn('[MediaManager] Shutter block detected:', blockCheck.reason)
+          this.onCameraStatusChange?.(false) // Triggers frontend warning banner
+        } else {
+          // If the camera recovers, this resets the error state
+          this.onCameraStatusChange?.(true)
+        }
+      }
+    }, 5000)
   }
 
   public stopSnapshotCycle() {
     if (this.snapshotIntervalId) {
       clearInterval(this.snapshotIntervalId)
       this.snapshotIntervalId = null
+    }
+    if (this.shutterCheckIntervalId) {
+      clearInterval(this.shutterCheckIntervalId)
+      this.shutterCheckIntervalId = null
     }
   }
 
