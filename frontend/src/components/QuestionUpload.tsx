@@ -67,6 +67,7 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
   const [step, setStep] = useState<'name' | 'upload' | 'uploading' | 'done'>('name')
   const [setName, setSetName] = useState('')
   const [durationMinutes, setDurationMinutes] = useState('120')
+  const [proctoringEnabled, setProctoringEnabled] = useState(true)
   const [createdSetId, setCreatedSetId] = useState<string | null>(null)
   const [jsonText, setJsonText] = useState('')
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([])
@@ -85,7 +86,7 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
       const res = await fetch(`${BASE_URL}/admin/question-sets`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ name: setName.trim(), durationSeconds: parseInt(durationMinutes, 10) * 60 || 7200 })
+        body: JSON.stringify({ name: setName.trim(), durationSeconds: parseInt(durationMinutes, 10) * 60 || 7200, proctoringEnabled })
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
@@ -292,6 +293,25 @@ export default function QuestionUpload({ token, onSuccess }: QuestionUploadProps
               onKeyDown={(e) => e.key === 'Enter' && handleCreateSet()}
               style={{ width: '100%' }}
             />
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+            <label style={{ fontSize: '0.78rem', color: 'var(--color-muted)', display: 'block', marginBottom: '0.4rem', whiteSpace: 'nowrap' }}>
+              Proctoring & Telemetry
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', height: '40px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', cursor: step === 'name' ? 'pointer' : 'not-allowed', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={proctoringEnabled}
+                  onChange={(e) => setProctoringEnabled(e.target.checked)}
+                  disabled={step !== 'name'}
+                  style={{ width: '1.2rem', height: '1.2rem', accentColor: 'var(--color-primary)' }}
+                />
+                <span style={{ fontSize: '0.9rem', color: proctoringEnabled ? 'var(--color-primary)' : 'var(--color-muted)' }}>
+                  {proctoringEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </label>
+            </div>
           </div>
           <button
             className="btn-primary"

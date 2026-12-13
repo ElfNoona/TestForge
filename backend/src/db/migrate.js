@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS question_sets (
   version          INT NOT NULL DEFAULT 1,
   status           TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','ended','archived')),
   duration_seconds INT NOT NULL DEFAULT 7200,
+  proctoring_enabled BOOLEAN NOT NULL DEFAULT true,
   created_at       TIMESTAMPTZ DEFAULT now(),
   published_at     TIMESTAMPTZ,
   export_status    TEXT DEFAULT 'PENDING' CHECK (export_status IN ('PENDING', 'COMPLETE'))
@@ -114,6 +115,7 @@ CREATE TABLE IF NOT EXISTS grades (
 );
 
 ALTER TABLE question_sets ADD COLUMN IF NOT EXISTS duration_seconds INT NOT NULL DEFAULT 7200;
+ALTER TABLE question_sets ADD COLUMN IF NOT EXISTS proctoring_enabled BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE question_sets ADD COLUMN IF NOT EXISTS export_status TEXT DEFAULT 'PENDING' CHECK (export_status IN ('PENDING', 'COMPLETE'));
 ALTER TABLE question_sets DROP CONSTRAINT IF EXISTS question_sets_status_check;
 ALTER TABLE question_sets ADD CONSTRAINT question_sets_status_check CHECK (status IN ('draft','published','ended','archived'));
