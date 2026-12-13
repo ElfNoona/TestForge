@@ -48,7 +48,6 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       PROCTORING_SERVICE_URL: http://proctoring:7000
       JWT_SECRET: ${JWT_SECRET:-dev-secret}
-      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-service-key}
       TEACHER_AUTH_PROVIDER: ${TEACHER_AUTH_PROVIDER:-todo}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -145,8 +144,6 @@ services:
     environment:
       - VITE_API_URL=/api
       - BACKEND_PROXY_URL=http://backend:4000
-      - PROCTORING_PROXY_URL=http://proctoring:7000
-      - VITE_PROCTORING_URL=https://exam.kiitroboticsociety.in/proctoring
     depends_on:
       - backend
     volumes:

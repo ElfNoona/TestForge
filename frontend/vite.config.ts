@@ -383,16 +383,6 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/ws/proctoring': {
-        target: process.env.PROCTORING_PROXY_URL || 'http://localhost:7000',
-        ws: true,
-        changeOrigin: true,
-      },
-      '/proctoring/api': {
-        target: process.env.PROCTORING_PROXY_URL || 'http://localhost:7000',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/proctoring/, ''),
-      },
       // When the real backend is running, admin/* and other unhandled API
       // calls fall through the mock middleware (via next()) and are proxied here.
       '/api': {
