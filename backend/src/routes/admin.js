@@ -328,7 +328,8 @@ async function generateExportJson(id) {
       name: qs.name,
       duration_seconds: qs.duration_seconds,
       status: qs.status,
-      created_at: qs.created_at
+      created_at: qs.created_at,
+      proctoring_enabled: qs.proctoring_enabled
     },
     students: studentsList.map(student => {
       const attempt = attemptsList.find(a => a.student_id === student.id);
@@ -426,8 +427,8 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
     // 2. Fetch all proctoring sessions for these students
     const studentIds = exportJson.students.map(s => s.student.id);
     let proctoringSessions = [];
-    if (studentIds.length > 0) {
-      const pRes = await db.query(`SELECT id, student_id FROM proctoring_sessions WHERE student_id = ANY($1)`, [studentIds]);
+    if (studentIds.length > 0 && exportJson.question_set.proctoring_enabled) {
+      const pRes = await db.query(`SELECT id, student_id FROM proctoring_sessions WHERE student_id = ANY($1) AND assessment_id = $2`, [studentIds, id]);
       proctoringSessions = pRes.rows;
     }
 
@@ -454,13 +455,13 @@ router.get('/question-sets/:id/export/archive', requireTeacherAuth, async (req, 
             // Robustness fix: If it's a local storage URL, bypass Cloudflare and route internally via docker network
             if (fullUrl.includes('/api/v1/media/local-download')) {
               const urlObj = new URL(fullUrl);
-              fullUrl = `${proctoringUrl}${urlObj.pathname}${urlObj.search}`;
+              fullUrl = `${proctoringUrl}/api/v1/media/local-download${urlObj.search}`;
             }
             
             const fileRes = await fetch(fullUrl);
             if (fileRes.ok) {
-              const fileStream = require('stream').Readable.fromWeb(fileRes.body);
-              archive.append(fileStream, { name: `${mediaPrefix}/${media.id}.jpg` });
+              const buffer = Buffer.from(await fileRes.arrayBuffer());
+              archive.append(buffer, { name: `${mediaPrefix}/${media.id}.jpg` });
             }
           }
         } catch (e) {
@@ -696,7 +697,7 @@ router.get('/question-sets/:id/students/:studentId/export', requireTeacherAuth, 
 
     // 2. Fetch and append Media Files (only if proctoring is enabled)
     if (exportJson.question_set.proctoring_enabled) {
-      const pRes = await db.query(`SELECT id FROM proctoring_sessions WHERE student_id = $1`, [studentId]);
+      const pRes = await db.query(`SELECT id FROM proctoring_sessions WHERE student_id = $1 AND assessment_id = $2`, [studentId, id]);
       const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000';
 
       for (const session of pRes.rows) {
@@ -714,12 +715,12 @@ router.get('/question-sets/:id/students/:studentId/export', requireTeacherAuth, 
               // Robustness fix: If it's a local storage URL, bypass Cloudflare and route internally via docker network
               if (fullUrl.includes('/api/v1/media/local-download')) {
                 const urlObj = new URL(fullUrl);
-                fullUrl = `${proctoringUrl}${urlObj.pathname}${urlObj.search}`;
+                fullUrl = `${proctoringUrl}/api/v1/media/local-download${urlObj.search}`;
               }
               const fileRes = await fetch(fullUrl);
               if (fileRes.ok) {
-                const fileStream = require('stream').Readable.fromWeb(fileRes.body);
-                archive.append(fileStream, { name: `proctoring_evidence/${media.id}.jpg` });
+                const buffer = Buffer.from(await fileRes.arrayBuffer());
+                archive.append(buffer, { name: `proctoring_evidence/${media.id}.jpg` });
               }
             }
           } catch (e) {

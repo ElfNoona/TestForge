@@ -59,3 +59,11 @@ Thumbs.db
 # ──────────────────────────────────────────
 uploads/
 tmp/
+scratch/
+proctoring/scratch/
+*scratch*.js
+*_results.md
+*_report.md
+backend/test_grade.js
+
+
