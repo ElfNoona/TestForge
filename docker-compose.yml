@@ -148,6 +148,8 @@ services:
     environment:
       - VITE_API_URL=/api
       - BACKEND_PROXY_URL=http://backend:4000
+      - PROCTORING_PROXY_URL=http://proctoring:7000
+      # - VITE_PROCTORING_URL=https://exam.kiitroboticsociety.in/proctoring
     depends_on:
       - backend
     volumes:
