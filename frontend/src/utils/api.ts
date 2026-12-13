@@ -14,6 +14,7 @@ export interface Question {
   starterCode?: string
   options?: string[]  // MCQ choices
   order?: number
+  marks?: number
 }
 
 export interface AttemptState {

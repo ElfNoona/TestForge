@@ -214,6 +214,11 @@ export default function QuestionRenderer({ question, answerValue, onAnswerChange
             <span className="badge badge-accent" style={{ fontSize: '0.68rem' }}>
               {question.type}
             </span>
+            {question.marks !== undefined && (
+              <span className="badge" style={{ fontSize: '0.68rem', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                {question.marks} {question.marks === 1 ? 'Point' : 'Points'}
+              </span>
+            )}
           </div>
 
           <p style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8, color: 'var(--color-text)' }}>
