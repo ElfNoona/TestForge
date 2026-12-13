@@ -29,7 +29,7 @@ router.post('/start', async (req, res, next) => {
 
     // 1. Look up student by access_code in DB
     const studentRes = await db.query(
-      `SELECT s.*, q.status AS qs_status 
+      `SELECT s.*, q.status AS qs_status, q.proctoring_enabled 
        FROM students s 
        LEFT JOIN question_sets q ON q.id = s.question_set_id 
        WHERE s.access_code = $1`, [code]
@@ -77,37 +77,37 @@ router.post('/start', async (req, res, next) => {
     let proctoringSessionId = null
     let proctoringStatus = 'UNAVAILABLE'
 
-    const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000'
-    const serviceKey = process.env.INTERNAL_SERVICE_KEY || 'dev-service-key'
+    if (student.proctoring_enabled) {
+      const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000'
+      const serviceKey = process.env.INTERNAL_SERVICE_KEY || 'dev-service-key'
 
-    try {
-      const response = await fetch(`${proctoringUrl}/internal/sessions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Service-Key': serviceKey
-        },
-        body: JSON.stringify({
-          assessmentSessionId: attempt.id,
-          candidateId: student.id,
-          assessmentId: student.question_set_id || '00000000-0000-0000-0000-000000000000' // fallback uuid
+      try {
+        const response = await fetch(`${proctoringUrl}/internal/sessions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Service-Key': serviceKey
+          },
+          body: JSON.stringify({
+            assessmentSessionId: attempt.id,
+            candidateId: student.id,
+            assessmentId: student.question_set_id || '00000000-0000-0000-0000-000000000000' // fallback uuid
+          })
         })
-      })
 
-      if (response.ok) {
-        const data = await response.json()
-        proctoringSessionId = data.proctoringSessionId
-        proctoringStatus = data.status || 'CREATED'
-      } else {
-        console.error('[backend-start-proctoring] Failed to create proctoring session, status:', response.status)
-        proctoringStatus = 'DEGRADED'
+        if (response.ok) {
+          const data = await response.json()
+          proctoringSessionId = data.proctoringSessionId
+          proctoringStatus = data.status || 'CREATED'
+        } else {
+          console.error('[backend-start-proctoring] Failed to create proctoring session, status:', response.status)
+          proctoringStatus = 'DEGRADED'
+        }
+      } catch (err) {
+        console.error('[backend-start-proctoring] Error calling proctoring service:', err.message)
+        proctoringStatus = 'UNAVAILABLE'
       }
-    } catch (err) {
-      console.error('[backend-start-proctoring] Error calling proctoring service:', err.message)
-      proctoringStatus = 'UNAVAILABLE'
-    }
-
-    // 4. Sign and return student JWT token
+    }    // 4. Sign and return student JWT token
     const token = jwt.sign(
       { studentId: student.id, attemptId: attempt.id },
       process.env.JWT_SECRET || 'dev-secret-change-me'
@@ -193,7 +193,7 @@ router.get('/:id/state', requireStudentAuth, async (req, res, next) => {
       submitted: !!attempt.submitted_at,
       questions,
       savedAnswers,
-      startedAt: attempt.start_time,
+      startedAt: attempt.start_time
     })
   } catch (err) { next(err) }
 })

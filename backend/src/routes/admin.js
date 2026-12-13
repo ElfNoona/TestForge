@@ -193,16 +193,17 @@ router.post('/parse-document', requireTeacherAuth, upload.single('file'), async 
 // ── POST /admin/question-sets ────────────────────────────────────────────────
 router.post('/question-sets', requireTeacherAuth, async (req, res, next) => {
   try {
-    const { name, durationSeconds } = req.body
+    const { name, durationSeconds, proctoringEnabled } = req.body
     if (!name || typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'name is required' })
     }
 
     const duration = typeof durationSeconds === 'number' && durationSeconds > 0 ? durationSeconds : 7200;
+    const isProctoringEnabled = typeof proctoringEnabled === 'boolean' ? proctoringEnabled : true;
 
     const result = await db.query(
-      `INSERT INTO question_sets (name, duration_seconds) VALUES ($1, $2) RETURNING *`,
-      [name.trim(), duration]
+      `INSERT INTO question_sets (name, duration_seconds, proctoring_enabled) VALUES ($1, $2, $3) RETURNING *`,
+      [name.trim(), duration, isProctoringEnabled]
     )
     res.status(201).json({ questionSet: result.rows[0] })
   } catch (err) { next(err) }
@@ -283,7 +284,7 @@ router.post('/question-sets/:id/end', requireTeacherAuth, async (req, res, next)
 
 // Helper to generate the canonical JSON structure
 async function generateExportJson(id) {
-  const qsRes = await db.query(`SELECT id, name, duration_seconds, status, created_at FROM question_sets WHERE id = $1`, [id]);
+  const qsRes = await db.query(`SELECT id, name, duration_seconds, status, created_at, proctoring_enabled FROM question_sets WHERE id = $1`, [id]);
   if (qsRes.rows.length === 0) return null;
   const qs = qsRes.rows[0];
 
@@ -685,42 +686,45 @@ router.get('/question-sets/:id/students/:studentId/export', requireTeacherAuth, 
 
     // 1. Generate and append PDF
     try {
-      const pdfBuffer = await generateStudentPdfBuffer(studentData.student, studentData.answers, exportJson.question_set.name, studentData.proctoring_session);
+      const proctoringDataToPass = exportJson.question_set.proctoring_enabled ? studentData.proctoring_session : null;
+      const pdfBuffer = await generateStudentPdfBuffer(studentData.student, studentData.answers, exportJson.question_set.name, proctoringDataToPass);
       archive.append(pdfBuffer, { name: `${studentLabel}_answer_sheet.pdf` });
     } catch (e) {
       console.error(`[export] Error generating PDF for ${studentLabel}:`, e);
       archive.append('Error generating PDF', { name: 'pdf_generation_error.txt' });
     }
 
-    // 2. Fetch and append Media Files
-    const pRes = await db.query(`SELECT id FROM proctoring_sessions WHERE student_id = $1`, [studentId]);
-    const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000';
+    // 2. Fetch and append Media Files (only if proctoring is enabled)
+    if (exportJson.question_set.proctoring_enabled) {
+      const pRes = await db.query(`SELECT id FROM proctoring_sessions WHERE student_id = $1`, [studentId]);
+      const proctoringUrl = process.env.PROCTORING_SERVICE_URL || 'http://localhost:7000';
 
-    for (const session of pRes.rows) {
-      const mediaRes = await db.query(`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'VERIFIED'`, [session.id]);
-      for (const media of mediaRes.rows) {
-        try {
-          const systemTeacherToken = jwt.sign({ email: 'system@krs.org', role: 'teacher' }, process.env.JWT_SECRET || 'change-me-in-production', { expiresIn: '1h' });
-          const urlRes = await fetch(`${proctoringUrl}/api/v1/media/${media.id}/url`, {
-            headers: { 'Authorization': `Bearer ${systemTeacherToken}` }
-          });
-          if (urlRes.ok) {
-            const { downloadUrl } = await urlRes.json();
-            let fullUrl = downloadUrl.startsWith('http') ? downloadUrl : `${proctoringUrl}${downloadUrl}`;
-            
-            // Robustness fix: If it's a local storage URL, bypass Cloudflare and route internally via docker network
-            if (fullUrl.includes('/api/v1/media/local-download')) {
-              const urlObj = new URL(fullUrl);
-              fullUrl = `${proctoringUrl}${urlObj.pathname}${urlObj.search}`;
+      for (const session of pRes.rows) {
+        const mediaRes = await db.query(`SELECT id, storage_key, media_type FROM proctoring_media WHERE proctoring_session_id = $1 AND status = 'VERIFIED'`, [session.id]);
+        for (const media of mediaRes.rows) {
+          try {
+            const systemTeacherToken = jwt.sign({ email: 'system@krs.org', role: 'teacher' }, process.env.JWT_SECRET || 'change-me-in-production', { expiresIn: '1h' });
+            const urlRes = await fetch(`${proctoringUrl}/api/v1/media/${media.id}/url`, {
+              headers: { 'Authorization': `Bearer ${systemTeacherToken}` }
+            });
+            if (urlRes.ok) {
+              const { downloadUrl } = await urlRes.json();
+              let fullUrl = downloadUrl.startsWith('http') ? downloadUrl : `${proctoringUrl}${downloadUrl}`;
+              
+              // Robustness fix: If it's a local storage URL, bypass Cloudflare and route internally via docker network
+              if (fullUrl.includes('/api/v1/media/local-download')) {
+                const urlObj = new URL(fullUrl);
+                fullUrl = `${proctoringUrl}${urlObj.pathname}${urlObj.search}`;
+              }
+              const fileRes = await fetch(fullUrl);
+              if (fileRes.ok) {
+                const fileStream = require('stream').Readable.fromWeb(fileRes.body);
+                archive.append(fileStream, { name: `proctoring_evidence/${media.id}.jpg` });
+              }
             }
-            const fileRes = await fetch(fullUrl);
-            if (fileRes.ok) {
-              const fileStream = require('stream').Readable.fromWeb(fileRes.body);
-              archive.append(fileStream, { name: `proctoring_evidence/${media.id}.jpg` });
-            }
+          } catch (e) {
+            console.error(`[export] Error streaming media ${media.id}:`, e.message);
           }
-        } catch (e) {
-          console.error(`[export] Error streaming media ${media.id}:`, e.message);
         }
       }
     }
