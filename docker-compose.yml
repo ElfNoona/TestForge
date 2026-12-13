@@ -43,10 +43,13 @@ services:
     ports:
       - "${BACKEND_PORT:-4000}:4000"
     environment:
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:-postgresql://examuser:changeme@postgres:5432/examplatform}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       PROCTORING_SERVICE_URL: http://proctoring:7000
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      TEACHER_ACCESS_CODE: ${TEACHER_ACCESS_CODE:-}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-dev-service-key}
       JWT_SECRET: ${JWT_SECRET:-dev-secret}
       TEACHER_AUTH_PROVIDER: ${TEACHER_AUTH_PROVIDER:-todo}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -69,7 +72,7 @@ services:
     restart: unless-stopped
     environment:
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      GRADING_SERVICE_URL: ${GRADING_SERVICE_URL:-http://grading-service:6000}
+      GRADING_SERVICE_URL: ${GRADING_SERVICE_URL:-http://grading-service:6100}
       CODE_EXECUTION_CONCURRENCY: ${CODE_EXECUTION_CONCURRENCY:-4}
     depends_on:
       redis:
@@ -81,9 +84,9 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${GRADING_PORT:-6000}:6000"
+      - "${GRADING_PORT:-6100}:6100"
     environment:
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:-postgresql://examuser:changeme@postgres:5432/examplatform}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       AI_GRADING_PROVIDER: ${AI_GRADING_PROVIDER:-todo}
@@ -107,8 +110,9 @@ services:
     ports:
       - "${PROCTORING_PORT:-7000}:7000"
     environment:
-      NODE_ENV: development
+      NODE_ENV: ${NODE_ENV:-production}
       PROCTORING_PORT: ${PROCTORING_PORT:-7000}
+      PROCTORING_PUBLIC_URL: ${PROCTORING_PUBLIC_URL:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://examuser:changeme@postgres:5432/examplatform}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
       JWT_SECRET: ${JWT_SECRET:-dev-secret}

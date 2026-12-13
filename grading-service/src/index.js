@@ -26,7 +26,7 @@ const gradingRouter = require('./routes/grading')
 const reviewRouter  = require('./routes/review')
 
 const app = express()
-const PORT = process.env.GRADING_PORT || 6000
+const PORT = process.env.GRADING_PORT || 6100
 
 app.use(cors())
 app.use(express.json())

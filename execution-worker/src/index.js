@@ -3,7 +3,7 @@ const { Worker } = require('bullmq')
 const IORedis = require('ioredis')
 
 const REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379'
-const GRADING_SERVICE_URL = process.env.GRADING_SERVICE_URL || 'http://localhost:6000'
+const GRADING_SERVICE_URL = process.env.GRADING_SERVICE_URL || 'http://localhost:6100'
 const CONCURRENCY = parseInt(process.env.CODE_EXECUTION_CONCURRENCY || '4', 10)
 
 const connection = new IORedis(REDIS_URL, { maxRetriesPerRequest: null })
